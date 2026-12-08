@@ -327,7 +327,16 @@ and `channel_update_batch`: the ones a node signs alone and can sign again
 at any block. `channel_announcement_2` is not refreshable, since it needs
 both peers and is tied to one output.
 
-A verifier, for each signature field it checks:
+The rules below are for signature fields made with a node's identity
+keys: the node signatures of `channel_announcement_2` and the signatures of
+the refreshable messages. The funding signature fields of
+`channel_announcement_2` are checked as
+[The funding-key proof](#the-funding-key-proof) says, and the rules on
+scheme `0x01` and `0x02` here do not apply to them. In particular a SHRINCS
+funding signature under `0x02` before the cutover does not make a verifier
+ignore the announcement.
+
+A verifier, for each such signature field it checks:
 
 - MUST look up the signer's identity record: from the message itself for
   `channel_announcement_2` and `node_announcement_2`, and from the
