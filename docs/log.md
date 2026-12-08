@@ -123,3 +123,11 @@ cutover, read literally, dropped any `channel_announcement_2` carrying
 SHRINCS funding signatures, which the funding-key proof allows. The spec's
 "Phases and verifier rules" now says its rules are for signatures made with
 a node's identity keys. The open-questions page records the fix.
+
+## [2026-12-07] change | Expand the README
+
+The README now has the problem, the two phases, the funding-key proof, the
+sizes, what has and has not been checked, a guide to the documents, the
+layout and how the repository fits its siblings. Every number is copied from
+`make sizes` output or from the spec, and `make check` passed. No spec, ADR,
+analysis or size changed.
