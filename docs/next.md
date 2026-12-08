@@ -1,9 +1,9 @@
 # Current handoff
 
-Written 2026-12-07 against `main` at `3052ce0`. Everything up to that
-commit is committed. The two owner rulings of the same day are applied in
-commits after it, which were not pushed when this was written. `git
-status` and `git log origin/main..main` are the check; do not assume.
+Written 2026-12-07 against `main` at `3052ce0`. The two owner rulings of
+the same day, the wiki layer and the expanded README are in the commits
+after it, and all of them are pushed. `git status` and
+`git log origin/main..main` are the check; do not assume.
 
 ## Where it is
 
