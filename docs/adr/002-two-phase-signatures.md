@@ -124,3 +124,13 @@ after.
 **Dropping a node's `0x01` channel announcements when it upgrades.** Would
 remove every channel announced in phase one from the graph the moment its
 owner moved to SHRINCS, which breaks requirement 2.
+
+## Addendum, 2026-12-07: the identity leaf is gone
+
+[ADR-003](003-no-identity-leaf.md) removes the identity leaf. One passage
+above refers to it: the "same, anchored on chain" alternative under
+"Considered and not done" would have put the SHRINCS key commitment in that
+leaf, and has no leaf to go in now. Its reasons for rejection are
+unchanged. The decision and requirement 2 do not depend on the leaf: a
+phase-one channel stays valid in phase two because its announcement names
+the nodes by identity record and the node signatures bind them.

@@ -84,28 +84,27 @@ a graph of 50,000 channels, a round number chosen for illustration.
 |---|---:|---:|---:|
 | Today (ECDSA) | 64 | 384 (6 sigs) | 19 MB |
 | SHRINCS stateless, 4-sig announcement | 5,777 | 34,662 (6 sigs) | 1.7 GB |
-| SHRINCS stateless, 2-sig announcement | 5,777 | 23,108 (4 sigs) | 1.2 GB |
-| SHRINCS stateful, depth 20, 2-sig | 854 | 3,416 (4 sigs) | 171 MB |
+| SHRINCS stateful, depth 20, 4-sig announcement | 854 | 5,124 (6 sigs) | 256 MB |
 
 All rows count signature bytes only and are arithmetic. Whole-message
 sizes, with keys, records and framing, are in the spec's
 [Sizes](spec/pq-gossip.md#sizes) section, computed by `scripts/sizes.py`.
 
-Two design choices in that table are worth making on purpose.
+Two design choices are worth making on purpose.
 
-*Two signatures per announcement, not four.* Today the two funding keys
-sign the announcement to prove that the nodes control the funding output.
-With a script tree as the funding output there is a cheaper way: put a
-commitment to the two node identities in the tree itself, as an extra
-unspendable leaf. The announcement then reveals the leaf and a path, the
-verifier checks that the root matches the output on chain, and no
-funding-key signature is needed. The two node signatures stay, since
-without them anyone could create an output that names somebody else's
-node. This saves two signatures per channel. On chain it costs one 32-byte
-hash in a spend through the PQC leaf, which sits one level deeper, and
-nothing in a spend through the ECC leaf. The leaf is specified in
-[the spec](spec/pq-gossip.md#the-identity-leaf) and recorded in
-[ADR-001](adr/001-identity-leaf.md).
+*Four signatures per announcement, as today.* The two node keys and the two
+funding keys sign the announcement. With a script tree as the funding
+output, the announcement reveals the three leaves as the two nodes' funding
+keys, a verifier recomputes the root and compares it with the output on
+chain, and the funding keys sign, as BOLTs PR 1371 does with
+`merkle_root_hash`. The node signatures stay, since without them anyone
+could create an output that names somebody else's node. An earlier version
+of this note and of the spec proposed an unspendable identity leaf that would
+have replaced the two funding signatures; the owner ruled it out on
+2026-12-07 ([ADR-003](adr/003-no-identity-leaf.md)). In the P-521 phase the
+two funding signatures can be one MuSig2 aggregate, if MuSig2 on P-521 is
+ever specified. This is specified in
+[the spec](spec/pq-gossip.md#the-funding-key-proof).
 
 *Batched `channel_update` signing, and stateless signing for the node
 key.* An earlier version of this note recommended stateful signing for the
@@ -210,8 +209,8 @@ The owner's direction is that gossip signs with P-521 only at first, and
 adds SHRINCS later, to give the SHRINCS signing libraries time to mature.
 The spec is built so that this needs no second redesign: every signature
 carries a scheme identifier from the first version, the node id commits to
-the SHRINCS key from the first version, and the funding output carries the
-identity leaf from the first version. This section says what phase one
+the SHRINCS key from the first version, and the announcement reveals the
+SHRINCS funding keys from the first version. This section says what phase one
 keeps and what it gives up.
 
 **What phase one keeps.** Everything that protects confidentiality is
@@ -223,8 +222,8 @@ the traffic was sent. Breaking the signature afterwards does not help to
 decrypt. Phase one also keeps the identity design: a node id is a hash of
 both keys, so the binding from a node to its SHRINCS key exists from the
 first day and cannot be forged by breaking P-521. And it keeps the
-ownership proof, which needs no signature by any funding key and no
-MuSig2.
+ownership proof's shape: the same funding keys are revealed, and phase two
+adds SHRINCS signatures by them without changing the message.
 
 **What phase one gives up.** Gossip in phase one has no post-quantum
 authentication. Every gossip signature is a P-521 signature, so its
@@ -242,7 +241,7 @@ can, for every node that still signs with P-521 alone:
   transport key connect to whoever holds the attacker's key, if the attacker
   can also intercept the connection;
 - announce channels in the node's name, using outputs the attacker funds,
-  whose identity leaves name the victim. That needs the attacker's own
+  whose funding keys the attacker holds. That needs the attacker's own
   capital on chain for each fake channel.
 
 What the attacker cannot do through gossip is spend anyone's funds. A
@@ -319,14 +318,15 @@ this note had not read changed the following.
 | A routing node's database is a suitable place for the node key's counter. | The state guide says a filesystem or SQL database alone is not, and asks for a rollback-resistant medium. |
 | The context-string interface was unread, and the rule that Lightning uses a non-empty context was a guess. | The interface takes a context of up to 255 bytes and binds it on both paths, so the rule stands as written. |
 | "The smallest allowed stateful tree" for a node that wants no state. | A tree of depth 0, which the specification defines as stateless only. |
-| The identity leaf "costs nothing on chain". | It costs one 32-byte hash in a spend through the PQC leaf. Not a SHRINCS fact; found while specifying the leaf. |
+| The identity leaf "costs nothing on chain". | It cost one 32-byte hash in a spend through the PQC leaf. Not a SHRINCS fact; found while specifying the leaf, which [ADR-003](adr/003-no-identity-leaf.md) has since removed. |
 
 ## Open questions
 
-The identity leaf's encoding is now specified in the spec, and every
-channel carries it, announced or not. `channel_update` batching is
-specified as an optional extension. The questions still open from this
-note:
+The ownership proof is specified in the spec as the funding keys' signatures
+over the revealed leaves, with three questions left open there: MuSig2 on
+P-521, the state a SHRINCS funding signature spends, and what the
+announcement reveals. `channel_update` batching is specified as an optional
+extension. The questions still open from this note:
 
 - How long a node may stay on the stateless path before it should rotate
   its key, given the size cost to everyone who stores its gossip. With

@@ -1,7 +1,9 @@
 # ADR-001: Prove ownership of the funding output with an identity leaf
 
-Date: 2026-12-07. Status: proposed, for the owner to rule on. Depends on
-the base-layer assumptions A1 to A7 of the spec.
+Date: 2026-12-07. Status: superseded by [ADR-003](003-no-identity-leaf.md)
+on 2026-12-07, before it was accepted. The text below is as proposed and is
+kept as the record; the spec no longer contains the identity leaf. Depends on
+the base-layer assumptions A1 to A7 of the spec as they were then.
 
 ## Context
 
@@ -45,8 +47,8 @@ computes the node ids, the leaf and the root, compares the root with the
 output on chain, and checks one signature from each node. Funding keys do
 not sign gossip.
 
-The spec's [identity leaf section](../spec/pq-gossip.md#the-identity-leaf)
-is the normative text.
+The spec's identity leaf section was the normative text, and has been
+removed.
 
 ## Consequences
 

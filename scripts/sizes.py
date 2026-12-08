@@ -51,11 +51,22 @@ SECP256K1_POINT = 33
 P521_PUBKEY = 67
 P521_SIG = 133
 
-# Hashes in the output's Merkle tree are 32 bytes, as in BIP 341.
+# MuSig2 on P-521 is not specified anywhere. Assumed: the aggregate signature
+# is as long as a plain P-521 signature, and a partial signature is one
+# 66-byte scalar.
+MUSIG_AGG_SIG = P521_SIG
+MUSIG_PARTIAL = 66
+
+# Hashes in a Merkle tree are 32 bytes, as in BIP 341. The size script uses
+# them for the batch proofs only.
 MERKLE_HASH = 32
 
 # The node key's stateful tree: a balanced tree of this depth.
 NODE_KEY_DEPTH = 16
+
+# A funding key's stateful tree, for the sizes of stateful funding signatures.
+# Illustrative: the channel design fixes no depth.
+FUNDING_KEY_DEPTH = 16
 
 # ---------------------------------------------------------------------------
 # Illustrative message contents.
@@ -113,6 +124,7 @@ assert shrincs_stateful(1) == SHRINCS_SF_MIN
 assert shrincs_stateful(255) == SHRINCS_SF_MAX
 
 SF_NODE = shrincs_stateful(NODE_KEY_DEPTH)
+SF_FUNDING = shrincs_stateful(FUNDING_KEY_DEPTH)
 
 # The signature columns. Each value is the length of the signature bytes
 # after the one-byte scheme identifier.
@@ -124,14 +136,47 @@ SCHEMES = [
     ("Hybrid, stateless", P521_SIG + SHRINCS_SL_SIG),
 ]
 
+# The funding-key proof that goes with each column above: the P-521 part and
+# the SHRINCS part, as defined at funding_records.
+FUNDING_PROOF = [
+    ("agg", None),
+    (None, "sf"),
+    (None, "sl"),
+    ("agg", "sf"),
+    ("agg", "sl"),
+]
+
+# The funding-proof options compared in the spec, each with the node
+# signature that goes with it: (label, node signature bytes, P-521 part,
+# SHRINCS part). Phase-two rows use the stateful hybrid node signature.
+OPTIONS = [
+    ("P-521 aggregate", P521_SIG, "agg", None),
+    ("P-521 separate", P521_SIG, "sep", None),
+    ("P-521 aggregate, SHRINCS stateful", P521_SIG + SF_NODE, "agg", "sf"),
+    ("P-521 aggregate, SHRINCS stateless", P521_SIG + SF_NODE, "agg", "sl"),
+    ("P-521 aggregate only, hybrid node signatures",
+     P521_SIG + SF_NODE, "agg", None),
+    ("P-521 separate, SHRINCS stateless", P521_SIG + SF_NODE, "sep", "sl"),
+    ("SHRINCS stateless only, after the cutover", SF_NODE, None, "sl"),
+]
+
 # The identity record: a TLV stream with the P-521 key at type 0 and the
 # SHRINCS key at type 2.
 IDENTITY_RECORD = tlv(0, P521_PUBKEY) + tlv(2, SHRINCS_PUBKEY)
 
+# One node's funding keys in the announcement: a P-521 key and a SHRINCS key,
+# in a fixed layout.
+FUNDING_KEYS = P521_PUBKEY + SHRINCS_PUBKEY
+
 OUTPOINT = 32 + 2
 SCID = 8
 SCIDDIR = 9
-IDENTITY_PATH = 2 * MERKLE_HASH  # The funding tree of pq-lightning-channels.
+
+# The funding-key proof, as the pair (P-521 part, SHRINCS part). The P-521
+# part is "agg" for one aggregate signature, "sep" for one signature per
+# funding key, or None. The SHRINCS part is "sf" for stateful signatures
+# from the two SHRINCS funding keys, "sl" for stateless ones, or None.
+SHRINCS_FUNDING_SIG = {"sf": SF_FUNDING, "sl": SHRINCS_SL_SIG}
 
 
 def sig_field(sig_len):
@@ -139,19 +184,49 @@ def sig_field(sig_len):
     return 1 + sig_len
 
 
-def channel_announcement(sig_len):
+def funding_records(p521, shrincs):
+    """Returns the funding-proof TLV records of channel_announcement_2."""
+    records = []
+    if p521 == "agg":
+        records.append((244, sig_field(MUSIG_AGG_SIG)))
+    elif p521 == "sep":
+        records.append((244, sig_field(2 * P521_SIG)))
+    if shrincs:
+        n = SHRINCS_FUNDING_SIG[shrincs]
+        records += [(246, sig_field(n)), (248, sig_field(n))]
+    return records
+
+
+def contribution_records(p521, shrincs):
+    """Returns one node's funding records in announcement_signatures_2."""
+    records = []
+    if p521 == "agg":
+        records.append((8, sig_field(MUSIG_PARTIAL)))
+    elif p521 == "sep":
+        records.append((8, sig_field(P521_SIG)))
+    if shrincs:
+        records.append((10, sig_field(SHRINCS_FUNDING_SIG[shrincs])))
+    return records
+
+
+def records_size(records):
+    """Returns the total length of TLV records."""
+    return sum(tlv(t, n) for t, n in records)
+
+
+def channel_announcement(sig_len, p521, shrincs):
     """Returns the size of channel_announcement_2 under this spec."""
     return message([
         (4, SCID),
         (6, tu(CAPACITY_SAT)),
         (8, IDENTITY_RECORD),
         (10, IDENTITY_RECORD),
+        (12, FUNDING_KEYS),
+        (14, FUNDING_KEYS),
         (18, OUTPOINT),
-        (20, 32),  # identity_salt.
-        (22, IDENTITY_PATH),
         (240, sig_field(sig_len)),
         (242, sig_field(sig_len)),
-    ])
+    ] + funding_records(p521, shrincs))
 
 
 def channel_announcement_pr1371():
@@ -168,14 +243,14 @@ def channel_announcement_pr1371():
     ])
 
 
-def announcement_signatures(sig_len):
+def announcement_signatures(sig_len, p521, shrincs):
     """Returns the size of announcement_signatures_2 under this spec."""
     return message([
         (0, 32),  # channel_id.
         (2, SCID),
         (4, sig_field(sig_len)),  # node_signature.
         (6, 32),  # funding_txid.
-    ])
+    ] + contribution_records(p521, shrincs))
 
 
 def announcement_signatures_pr1371():
@@ -289,8 +364,13 @@ def report():
                f"{fmt(SHRINCS_SL_SIG)} bytes, stateful signature "
                f"{fmt(SF_NODE)} bytes (balanced tree of depth "
                f"{NODE_KEY_DEPTH}). Identity record {IDENTITY_RECORD} "
-               "bytes. Every signature field adds a 1-byte scheme "
-               "identifier.")
+               f"bytes. Funding key record {FUNDING_KEYS} bytes. "
+               "MuSig2 on P-521 is assumed to give a "
+               f"{MUSIG_AGG_SIG}-byte aggregate signature and "
+               f"{MUSIG_PARTIAL}-byte partial signatures. Funding "
+               "signatures are stateful from a tree of depth "
+               f"{FUNDING_KEY_DEPTH}, an illustrative choice. Every "
+               "signature field adds a 1-byte scheme identifier.")
     out.append("")
 
     out.append("Signature field, the value of one signature TLV, in bytes.")
@@ -311,10 +391,12 @@ def report():
     rows = []
     rows.append(["`channel_announcement_2`",
                  fmt(channel_announcement_pr1371())] +
-                [fmt(channel_announcement(s)) for s in sigs])
+                [fmt(channel_announcement(s, *f))
+                 for s, f in zip(sigs, FUNDING_PROOF)])
     rows.append(["`announcement_signatures_2`",
                  fmt(announcement_signatures_pr1371())] +
-                [fmt(announcement_signatures(s)) for s in sigs])
+                [fmt(announcement_signatures(s, *f))
+                 for s, f in zip(sigs, FUNDING_PROOF)])
     rows.append(["`channel_update_2`", fmt(channel_update_pr1371())] +
                 [fmt(channel_update(s)) for s in sigs])
     for label, keys in KEM_CASES:
@@ -328,12 +410,31 @@ def report():
     out.append(table(header, rows))
     out.append("")
 
-    largest = max(channel_announcement(s) for s in sigs)
+    largest = max(channel_announcement(s, *f)
+                  for s, f in zip(sigs, FUNDING_PROOF))
     for _, keys in KEM_CASES:
         largest = max(largest, max(node_announcement(s, keys) for s in sigs))
     assert largest <= MAX_MESSAGE
     out.append(f"The largest message above is {fmt(largest)} bytes, against "
                f"a limit of {fmt(MAX_MESSAGE)}.")
+    out.append("")
+
+    out.append("Funding-proof options. The node signatures are "
+               "scheme 0x01 in the first two rows, the stateful hybrid in "
+               "rows three to six, and bare stateful SHRINCS in the last. "
+               "\"Proof\" is the bytes of the funding-proof records in "
+               "`channel_announcement_2`. \"Per node\" is the "
+               "`announcement_signatures_2` each node sends.")
+    out.append("")
+    rows = []
+    for label, node_sig, p521, shrincs in OPTIONS:
+        rows.append([label,
+                     fmt(records_size(funding_records(p521, shrincs))),
+                     fmt(channel_announcement(node_sig, p521, shrincs)),
+                     fmt(announcement_signatures(node_sig, p521, shrincs))])
+    out.append(table(["Funding proof", "Proof",
+                      "`channel_announcement_2`",
+                      "Per node"], rows))
     out.append("")
 
     out.append("Per channel: one `channel_announcement_2` and two "
@@ -344,8 +445,8 @@ def report():
     base = (channel_announcement_pr1371() + 2 * channel_update_pr1371())
     rows.append(["PR 1371", fmt(base),
                  f"{base * GRAPH_CHANNELS / 1e6:,.0f} MB"])
-    for n, s in SCHEMES:
-        per = channel_announcement(s) + 2 * channel_update(s)
+    for (n, s), f in zip(SCHEMES, FUNDING_PROOF):
+        per = channel_announcement(s, *f) + 2 * channel_update(s)
         rows.append([n, fmt(per), f"{per * GRAPH_CHANNELS / 1e6:,.0f} MB"])
     out.append(table(["Scheme", "Bytes per channel",
                       f"{fmt(GRAPH_CHANNELS)} channels"], rows))

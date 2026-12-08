@@ -13,8 +13,12 @@ what follows from it, and what was considered and not done.
 - [001](001-identity-leaf.md): a channel announcement proves ownership of
   the funding output with a salted, unspendable identity leaf in the
   output's tree and one signature per node, not with funding-key
-  signatures or MuSig2. Proposed.
+  signatures or MuSig2. Superseded by 003.
 - [002](002-two-phase-signatures.md): every signature carries a scheme
   identifier, gossip signs with P-521 first and adds SHRINCS later, and a
   node id is a hash of a record that commits to both keys from the start.
   Proposed.
+- [003](003-no-identity-leaf.md): the funding tree has three leaves and no
+  identity leaf, the announcement reveals them as the funding keys, and the
+  funding keys sign it, as BOLTs PR 1371 does with `merkle_root_hash`.
+  Supersedes 001. Proposed.

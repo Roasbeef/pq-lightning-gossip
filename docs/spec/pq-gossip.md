@@ -14,9 +14,9 @@ Gossip version 2 ([BOLTs PR 1371][pr1371]) replaces BOLT 7's messages with
 pure TLV messages signed with BIP 340, and proves that two nodes own a
 taproot funding output with one MuSig2 signature under the aggregate of
 the two node keys and the two funding keys. On the output type proposed in
-[Delving 3338][delving] none of that carries over: there is no secp256k1,
-there is no key path for a proof to be anchored to, MuSig2 has not been
-specified for P-521, and SHRINCS has no aggregation at all.
+[Delving 3338][delving] none of that carries over as written: there is no
+secp256k1, there is no output key for a proof to be anchored to, MuSig2 has
+not been specified for P-521, and SHRINCS has no aggregation at all.
 
 This document keeps PR 1371's messages, field layout, block-height
 timestamps and signed-range rule, and changes four things.
@@ -29,11 +29,12 @@ timestamps and signed-range rule, and changes four things.
    SHRINCS, or a hybrid of the two that is a scheme of its own. Phase one
    requires P-521; phase two adds SHRINCS without changing any message. See
    [Signature schemes](#signature-schemes).
-3. **Ownership proof.** The funding output's tree contains an unspendable
-   *identity leaf* that commits to both node ids. The announcement reveals
-   the leaf's contents and a Merkle path, the verifier recomputes the root
-   and compares it with the output on chain, and the two nodes each sign.
-   No funding key signs gossip. See [The identity leaf](#the-identity-leaf).
+3. **Ownership proof.** The announcement reveals the three leaves of the
+   funding output's tree as the two nodes' funding keys, a verifier
+   recomputes the root and compares it with the output on chain, and the
+   funding keys sign the announcement, as PR 1371's proof does with the
+   output key and `merkle_root_hash`. The two nodes sign too, as today. See
+   [The funding-key proof](#the-funding-key-proof).
 4. **KEM keys.** `node_announcement_2` carries the node's static KEM
    public keys for the onion and the transport. See [KEM keys](#kem-keys).
 
@@ -54,7 +55,7 @@ says what phase one gives up.
 - [Node identity](#node-identity)
 - [Signature schemes](#signature-schemes)
 - [KEM keys](#kem-keys)
-- [The identity leaf](#the-identity-leaf)
+- [The funding-key proof](#the-funding-key-proof)
 - [Messages](#messages)
 - [`channel_update_2` batching](#channel_update_2-batching)
 - [Sizes](#sizes)
@@ -94,11 +95,10 @@ which the proposal states in this form. Each is marked where it is used.
 |---|---|---|
 | A1 | The output is a witness program holding the 32-byte root of a Merkle tree of scripts, with no key path. Its script is `OP_v <root>` for a witness version `v` not yet assigned. | The proposal says the output "commits to the root of a Merkle tree of scripts (like P2MR)". BIP 360's P2MR is recalled as having this shape; it was not re-read for this document. |
 | A2 | A leaf hash is `LeafHash(version, script)`, a tagged hash of the leaf version, the script's compact-size length and the script, and a branch hash is `BranchHash(a, b)`, a tagged hash of the two children in lexicographic order, both as in BIP 341. The tags are not known. | P2MR is described as taproot's tree without the key path. |
-| A3 | There are two leaf versions, written `PQC_LEAF_VERSION` and `ECC_LEAF_VERSION` here. | Stated in the proposal; the values are not. |
-| A4 | A PQC leaf whose script begins with `OP_RETURN` fails when executed, as in tapscript, so the leaf can never be satisfied. | Tapscript behaviour, assumed to carry over. |
-| A5 | A leaf version that consensus does not define may be spendable by anyone, as in BIP 341, so an unspendable leaf has to use a defined version. | BIP 341 behaviour, assumed to carry over. |
-| A6 | A P-521 public key is a 67-byte compressed SEC 1 point. A P-521 signature is 133 bytes: a 67-byte compressed nonce point and a 66-byte scalar. | The proposal fixes no encoding. ECDSA's `(r, s)` or an x-only nonce point would be 132 bytes, which changes each size in this document by one byte per P-521 signature. |
-| A7 | A Merkle path has at most 128 hashes, and each is 32 bytes. | BIP 341's limits, assumed to carry over. |
+| A3 | There are two leaf versions, which `FundingRoot` uses. | Stated in the proposal; the values are not. |
+| A4 | The funding output's tree has exactly the three leaves of the channel type: an ECC leaf with the aggregate P-521 funding key, a PQC leaf with the two SHRINCS funding keys, and a leaf that needs both. `FundingRoot(p521_1, p521_2, shrincs_1, shrincs_2)` is the root so determined, and a verifier can compute it from the four keys. | The channel type fixes the scripts and the shape. It is owned by pq-lightning-channels, whose design was being rewritten when this was written. |
+| A5 | A P-521 public key is a 67-byte compressed SEC 1 point. A P-521 signature is 133 bytes: a 67-byte compressed nonce point and a 66-byte scalar. | The proposal fixes no encoding. ECDSA's `(r, s)` or an x-only nonce point would be 132 bytes, which changes each size in this document by one byte per P-521 signature. |
+| A6 | MuSig2 exists for P-521, with `KeySort`, `KeyAgg`, a 133-byte aggregate signature and a 66-byte partial signature. | No source specifies it. The Delving thread raises the nonce derivation problem for a 521-bit group order and has no answer. |
 
 ## Node identity
 
@@ -173,10 +173,9 @@ commitment on chain, and every channel would have to carry it.
 A node id that is a hash of both keys has no binding step to forge. The
 SHRINCS key is fixed by the id, and an attacker who breaks P-521 learns
 nothing that lets them change it. Phase two does not add a key; it starts
-using one the id already commits to. Channels opened in phase one commit to
-the node id in their identity leaves (see
-[The identity leaf](#the-identity-leaf)), so they stay valid in phase two
-without a splice.
+using one the id already commits to. Channels announced in phase one name
+their nodes by identity record, so they stay valid in phase two without a
+splice.
 
 The cost is that phase one needs SHRINCS key generation, though not SHRINCS
 signing. That is not a new dependency. The base-layer proposal requires
@@ -240,11 +239,11 @@ Every signature in this document is a *signature field*:
 The field fills its TLV record, so the signature's length is the record's
 length minus one.
 
-| `scheme` | Name | Key from the identity record | `signature` | Defined in |
+| `scheme` | Name | Key | `signature` | Defined in |
 |---|---|---|---|---|
-| `0x01` | P-521 | `p521_key` | 133 bytes (A6) | Phase one |
-| `0x02` | SHRINCS | `shrincs_key` | 548 to 4,619 bytes stateful, 5,777 stateless | Phase two |
-| `0x03` | P-521 and SHRINCS | both | the P-521 signature, then the SHRINCS signature | Phase one (P-521 half), phase two (both halves) |
+| `0x01` | P-521 | `p521_key` of the identity record, or a P-521 funding key | 133 bytes (A5) | Phase one |
+| `0x02` | SHRINCS | `shrincs_key` of the identity record, or a SHRINCS funding key | 548 to 4,619 bytes stateful, 5,777 stateless | Phase two |
+| `0x03` | P-521 and SHRINCS | both keys of the identity record | the P-521 signature, then the SHRINCS signature | Phase one (P-521 half), phase two (both halves) |
 
 The SHRINCS sizes are the specification's `SHRINCS_SF_SIGNATURE_SIZE_MIN`,
 `SHRINCS_SF_SIGNATURE_SIZE_MAX` and `SHRINCS_SL_SIGNATURE_SIZE`. A SHRINCS
@@ -370,9 +369,11 @@ A verifier, for each signature field it checks:
       `block_height`. Otherwise an attacker who forges a `0x01` message at
       every new block would keep the genuine one out.
 - MUST let a `channel_announcement_2` for an outpoint it already holds
-  replace the held one if the outpoint and both node ids are the same and
-  each signature is under `0x03` where the held one was under `0x01`. This
-  is the one exception to PR 1371's rule of one announcement per output.
+  replace the held one if the outpoint, both node ids and both funding key
+  records are the same, each node signature is under `0x03` where the held
+  one was under `0x01`, and both SHRINCS funding signatures are present and
+  valid. This is the one exception to PR 1371's rule of one announcement per
+  output.
 
 A signer:
 
@@ -424,6 +425,13 @@ it: one for the onion ([pq-sphinx][pq-sphinx]) and one for the transport
 handshake (pq-bolt-noise). Whether one key serves both is an open decision
 of the owner's. The encoding below carries either.
 
+A node learns a peer's keys from gossip. The existing gossip network
+bootstraps the new one, in the P-521 phase as well, and today's
+`node_announcement` can carry the new keys in a TLV (the owner's ruling of
+2026-12-07). The case that is left is a node that was never announced and
+is reached by URI, which has no announcement to read; see
+[Open questions](#open-questions).
+
 1. subtype: `kem_key`
 2. data:
     * [`u16`:`suite`]
@@ -474,52 +482,72 @@ to the real key. It is not safe against an attacker who can forge P-521
 signatures at the time: they can publish their own key under the node's
 id. [docs/signatures.md](../signatures.md) discusses what that allows.
 
-## The identity leaf
+## The funding-key proof
 
-### The leaf
+### What the announcement reveals, and the root check
 
-Each funding output's tree contains one identity leaf. With `node_id_1` the
-lesser of the two node ids and `identity_salt` 32 random bytes:
+The funding output's tree has three leaves, as the channel type of
+pq-lightning-channels defines them: an ECC leaf holding the aggregate of the
+two P-521 funding keys, a PQC leaf holding the two SHRINCS funding keys as a
+two-of-two, and a third leaf that needs both. The announcement reveals all
+three by carrying each node's funding keys:
 
-    id_commitment = H_tag("lightning/funding_identity",
-                          node_id_1 || node_id_2 || identity_salt)
+    funding_keys_i = p521_key (67 bytes) || shrincs_key (48 bytes)
 
-    identity_script = OP_RETURN <id_commitment>
-                    = 0x6a 0x20 || id_commitment          (34 bytes)
+A verifier computes the root from the four keys with `FundingRoot` (A4),
+which is the channel type's own function, and compares it with the output on
+chain. No Merkle path and no salt are carried, because every leaf is
+revealed. The root check shows that the revealed keys are exactly the keys
+the output commits to. It does not show that anyone holds their secrets, so
+the funding keys then sign.
 
-    identity_leaf = LeafHash(PQC_LEAF_VERSION, identity_script)
+### Who signs, in each phase
 
-`OP_RETURN` comes first so that the leaf can never be satisfied (A4). A
-script that only pushed the commitment would leave a non-empty element on
-the stack and might be spendable with an empty witness. The leaf uses the
-PQC version because it is defined and will stay defined: an undefined
-version might be spendable by anyone (A5), and the ECC version may be
-disabled, which would not make this leaf spendable but would put its
-meaning in the hands of a later soft fork.
+The announcement carries three kinds of signature. The two node signatures
+(`node_signature_1` and `node_signature_2`) are signature fields under the
+identity records, unchanged from [Signature schemes](#signature-schemes).
+The funding signatures are new, and are made with the keys in the revealed
+leaves.
 
-`identity_salt` keeps the commitment from being tested against guesses. The
-graph is public, so without a salt anyone who sees a leaf hash could hash
-every pair of known node ids and find the pair. With a salt, the leaf hash
-reveals nothing until the salt is published.
+| Phase | Funding signatures | Made by | Verified under |
+|---|---|---|---|
+| One, MuSig2 on P-521 available | `p521_funding_signature`, one 133-byte signature | Both nodes together, as one aggregate | The aggregate of the two `p521_key` values (the ECC leaf's key) |
+| One, aggregate unavailable | `p521_funding_signature`, two 133-byte signatures | Each node, with its own `p521_key` | Each `p521_key` in turn, first `funding_keys_1` then `funding_keys_2` |
+| Two, before the P-521 cutover | The above, and `shrincs_funding_signature_1` and `_2` | Each node, with its `shrincs_key`, stateful or stateless | Each `shrincs_key` |
+| Two, after the cutover | `shrincs_funding_signature_1` and `_2` only | As above | As above |
 
-### Where it sits
+A phase-one verifier checks `p521_funding_signature` and ignores the
+SHRINCS fields. A phase-two verifier before the cutover checks
+`p521_funding_signature`, and if either SHRINCS field is present it requires
+both and requires them to verify. After the cutover it requires both
+SHRINCS fields and ignores `p521_funding_signature`.
 
-In the channel design of pq-lightning-channels (`docs/design.md`, "The
-funding output"), the tree is
+In phase two before the cutover, the three fields together prove control of
+every key in the three leaves, which is the hybrid case: the combined leaf
+adds no signature of its own, since its keys are the ones already signing.
+A phase-two announcement may omit the SHRINCS fields until the cutover; the
+node signatures still carry the hybrid. Which SHRINCS path a funding
+signature uses is an open question (see
+[Open questions](#open-questions)), and this document does not choose.
 
-    root = BranchHash(ecc_leaf, BranchHash(pqc_leaf, identity_leaf))
+All funding signatures are signature fields with the scheme byte that names
+the key: `0x01` for `p521_funding_signature` and `0x02` for the SHRINCS
+fields. The digest is the one of [What is signed](#what-is-signed), with
+`message_name` `channel_announcement_2`, the field name of the field being
+signed, the field's scheme byte, and `m` the signed range of the
+announcement. Funding keys appear in the signed range, so every signature
+covers both nodes' funding keys, both identity records and the outpoint.
+Under `0x02` the SHRINCS context is `"lightning" || message_name ||
+field_name`, so a funding signature on gossip is not a signature on a
+transaction.
 
-with the MuSig2 P-521 leaf one level up so that the common spend has the
-shortest proof. This document does not require that shape. A verifier
-accepts any tree in which the identity leaf is reachable by the path given.
-
-The channel type must include the identity leaf from its first version, in
-phase one as in phase two, and in every channel, announced or not. A leaf
-cannot be added to an existing output; adding one later would take a
-splice of every channel. The salt must be fresh for every funding output,
-including each splice, and both peers must know it and each other's
-identity record when they build the output. Which message carries the salt
-and the records belongs to the channel specification.
+The aggregate is a MuSig2 signature on P-521 over `P_agg =
+KeyAgg(KeySort(p521_key_1, p521_key_2))`, which is the key of the ECC leaf.
+This is PR 1371's 4-of-4 proof with the two node keys left out, since the
+node signatures are separate, and with the funding keys in the same role. It
+needs MuSig2 on P-521, which is not specified (A6). The separate signatures
+need only `KeyAgg`, to check that the two keys aggregate to the leaf's key,
+and no signing session.
 
 ### Verification
 
@@ -532,85 +560,78 @@ Given a `channel_announcement_2`, a verifier:
    type (A1), and takes `root` to be the 32 bytes.
 3. Computes `node_id_1` and `node_id_2` from the two identity records and
    checks that `node_id_1` is less than `node_id_2`.
-4. Computes `identity_leaf` from the two node ids and `identity_salt`.
-5. Sets `h = identity_leaf`, and for each hash `s` in `identity_path`, from
-   the leaf toward the root, sets `h = BranchHash(h, s)`.
-6. Checks that `h` equals `root`.
-7. Verifies both node signatures under
+4. Checks that each `p521_key` is a valid P-521 point, computes
+   `FundingRoot` from the four funding keys, and checks that it equals
+   `root`.
+5. Verifies the funding signatures that the verifier's phase requires, as in
+   the table above.
+6. Verifies both node signatures under
    [Phases and verifier rules](#phases-and-verifier-rules).
 
-`BranchHash` orders its inputs (A2), so the path needs no left or right
-markers.
+Steps 1 to 4 are cheap and come before any signature, since a stateless
+SHRINCS verification costs up to 2,792 SHA-256 compressions (SHRINCS
+specification, verification table).
 
-### What the announcement reveals
+### Why the node signatures stay
 
-The announcement reveals the two identity records, the salt, and the path:
-for the tree above, the hash of the PQC leaf and the hash of the ECC leaf.
-A leaf hash does not reveal the keys in the leaf. So the announcement says
-who owns the output and nothing about its funding keys.
+PR 1371 puts the node keys inside its aggregate, so one signature shows
+both that the funding keys signed and that the nodes did. Here the node ids
+are hashes, SHRINCS has no aggregation, and the two node signatures are
+signature fields as everywhere else, so the nodes sign separately.
+Without them, anyone could build an output with funding keys they hold and
+announce it under two other nodes' ids, to attract payments that then fail
+or to make a node look larger than it is. The node signatures also bind the
+fields that are not on chain: `short_channel_id`, `capacity_satoshis`,
+`features` and the chain.
 
-A spend reveals the other half. A spend through the ECC leaf reveals the
-aggregate P-521 key and the hash of the branch holding the PQC and identity
-leaves. A spend through the PQC leaf reveals both SHRINCS funding keys, the
-identity leaf's hash and the ECC leaf's hash. Neither reveals the node ids,
-because the identity leaf's hash is salted.
+Neither this proof nor PR 1371's shows that the output is a working
+channel. Two colluding nodes can announce an output that only one of them
+controls, by choosing the funding keys. That is unchanged, as is PR 1371's
+rule against two announcements for one output with different node ids. An
+output whose tree is not the channel type's three leaves cannot be
+announced, since its root will not match.
 
-An unannounced channel carries the identity leaf too and never publishes
-the salt. On chain it is the same as an announced channel: the same tree
-shape, the same witness sizes, and a leaf hash that cannot be linked to its
-owners. It can be announced later, under PR 1371's
-`option_gossip_announce_private`, without a splice: the peers exchange
-`announcement_signatures_2` and the announcement reveals the salt.
+### What the announcement reveals about the channel
 
-The leaf costs one 32-byte hash in the witness of a spend through the PQC
-leaf, which sits one level deeper than it would in a two-leaf tree, and
-nothing in a spend through the ECC leaf (argued from the tree shape, under
-A7). docs/signatures.md said earlier that the leaf costs nothing on chain;
-that was wrong by this one hash.
+A force close reveals one leaf. A spend through the ECC leaf reveals the
+aggregate P-521 key and the hash of the branch that holds the other two
+leaves; a spend through the PQC leaf reveals the two SHRINCS funding keys,
+the hash of the combined leaf and the hash of the ECC leaf (argued from the
+tree shape, under A4).
+The announcement reveals all of it, to everyone, from the day it is
+sent: both individual P-521 funding keys, the aggregate they form, both
+SHRINCS funding keys, and that the channel type has all three leaves.
+It also ties each set of funding keys to a node id, which a force close
+does not.
 
-### Why both node signatures are still needed
+The consequence that matters is for the ECC leaf. Until it is spent, an
+unannounced channel's P-521 funding key is hidden behind a hash. An
+announced channel's is public for the channel's life, so an attacker who can
+compute a P-521 discrete logarithm can forge the ECC leaf's signature on an
+announced channel from the day it is announced, where for an unannounced
+channel they would first have to see a spend. That is an argument from how
+the keys are revealed, not a measured or proven exposure. It ends if ECC
+leaves are disabled. The SHRINCS keys are not affected by it.
 
-The leaf proves that whoever built the output wrote those two node ids
-into it. It does not prove that the two nodes agreed. Anyone can build an
-output whose identity leaf names two nodes of their choosing; without the
-signatures, they could attach fake channels to any node, to attract
-payments that then fail, or to make a node look larger than it is. The
-signatures are also what bind the fields that are not on chain:
-`short_channel_id`, `capacity_satoshis`, `features` and the chain.
-
-Neither the leaf nor PR 1371's proof shows that the output is a working
-channel. Two nodes that collude can announce an output that only one of
-them controls, here by putting an identity leaf in it, and under PR 1371
-by choosing the keys. That is unchanged. PR 1371's rule against two
-announcements for the same output with different node ids applies here as
-it is, and it also covers an output whose tree holds more than one
-identity leaf.
+An unannounced channel reveals nothing: its tree has the same three leaves
+and the same shape as an announced one, and nothing is published until the
+peers announce. It can be announced later, under PR 1371's
+`option_gossip_announce_private`, without a splice, because both peers
+already hold each other's funding keys and nothing in the output has to
+change. A channel whose funding keys are replaced by a splice has to be
+announced again, as under PR 1371.
 
 ### Compared with PR 1371's proof
 
-PR 1371 anchors its proof to the taproot output key: either a 3-of-3
-MuSig2 signature under the node keys and the output key, or a 4-of-4 under
-the node keys and two funding keys whose aggregate is checked against the
-output key. The new output type has no output key, so neither applies as
-written. The nearest adaptation reveals the ECC leaf and its path, checks
-the aggregate funding key in the leaf, and verifies a 4-of-4 MuSig2
-signature on P-521.
-
-| | 4-of-4 MuSig2, adapted | Identity leaf |
+| | PR 1371 | This document |
 |---|---|---|
-| Signatures in the announcement | One aggregate | Two, one per node |
-| Cryptography it needs | MuSig2 over P-521, which is not specified anywhere | One signature per node in its own scheme |
-| Messages between the peers | Nonces in `channel_ready`, `splice_locked` and `channel_reestablish`, then partial signatures | One `announcement_signatures_2` each way |
-| Funding keys sign gossip | Yes | No |
-| Works with SHRINCS | No. SHRINCS has no aggregation, so it would need four signatures, two of them by funding keys | Yes, unchanged |
-| Anchored to | The ECC leaf, which may be disabled, and whose security is P-521's | A leaf whose meaning does not depend on any curve |
-| Cost on chain | None | 32 witness bytes on a spend through the PQC leaf |
-| Phase one announcement size | Smaller: one signature field instead of two, and no salt. Not computed here | 667 bytes ([Sizes](#sizes)) |
-
-The 4-of-4 is smaller in phase one. It needs a protocol nobody has
-specified, it signs with funding keys, and it cannot exist in phase two. The
-leaf approach is the same in both phases, and its phase-two cost is two
-SHRINCS signatures where any other approach needs four.
+| Proof anchored to | The taproot output key and `merkle_root_hash` | The three leaves, recomputed to the output's root |
+| Signatures in the announcement | One, under the aggregate of the node keys and funding keys | Two node signatures, and the funding signatures of the table above |
+| Cryptography it needs | MuSig2 on secp256k1 | MuSig2 on P-521 for the aggregate (A6), or none for separate signatures; SHRINCS for phase two |
+| Funding keys sign gossip | Yes | Yes |
+| Works with SHRINCS | Not as written | Yes, with one signature per SHRINCS funding key |
+| Cost on chain | None | None |
+| Phase one size | 259 bytes | 937 bytes, aggregate; 1,072 bytes, separate ([Sizes](#sizes)) |
 
 ## Messages
 
@@ -629,27 +650,41 @@ Type 260, as in PR 1371.
 | 2 | `short_channel_id` | Unchanged |
 | 4 | `partial_signatures`, two 32-byte MuSig2 partial signatures | `node_signature`: a signature field |
 | 6 | `funding_txid` | Unchanged |
+| 8 | | `p521_funding_signature`: a signature field with scheme `0x01`, holding this node's partial signature of the aggregate (66 bytes, A6) or its signature under its `p521_key` (133 bytes) |
+| 10 | | `shrincs_funding_signature`: a signature field with scheme `0x02`, under this node's `shrincs_key` |
 
-There is no MuSig2 session, so the announcement nonces are not used: the
-`announcement_node_pubnonce` and `announcement_bitcoin_pubnonce` TLVs of
-`channel_ready` and `splice_locked`, and the `announcement_nonces` TLV of
-`channel_reestablish`, are not sent. Bit 1 of
-`my_current_funding_locked.retransmit_flags` keeps its meaning.
+Types 8 and 10 exist because the funding signatures of
+[The funding-key proof](#the-funding-key-proof) are made by the two nodes
+separately, and each node sends its own.
+
+The nonce TLVs of `channel_ready`, `splice_locked` and `channel_reestablish`
+are used as PR 1371 defines them when the P-521 aggregate is used, except
+that `announcement_node_pubnonce` is not sent, since the node key does not
+take part in the MuSig2 session, and that the nonce is a P-521 nonce, whose
+length is not specified (A6). When the aggregate is not available, no nonces
+are sent. How the two peers agree on which of the two a channel uses is not
+specified; see [Open questions](#open-questions).
 
 The sender:
 
-- MUST send `announcement_signatures_2` under PR 1371's conditions, without
-  waiting for nonces.
+- MUST send `announcement_signatures_2` under PR 1371's conditions.
 - MUST build the `channel_announcement_2` for the funding output named by
   `funding_txid` as in
   [`channel_announcement_2`](#channel_announcement_2), and set
   `node_signature` to its signature field over it: field name
   `node_signature_1` if its node id is `node_id_1`, otherwise
   `node_signature_2`.
-- when asked to retransmit, MUST send the same `node_signature` bytes it
-  sent before for that `funding_txid`, and MUST NOT sign again. A new
-  stateful signature would spend a leaf of its tree for nothing. Re-signing
-  a phase-one announcement under `0x03` (see
+- MUST set `p521_funding_signature` to its partial signature, if the
+  aggregate is used, or to its P-521 signature with its `p521_key`, with
+  field name `p521_funding_signature`, if it is not.
+- MAY set `shrincs_funding_signature` before the P-521 cutover, with field
+  name `shrincs_funding_signature_1` or `_2` as its funding keys come first
+  or second, and MUST set it after.
+- when asked to retransmit, MUST send the same `node_signature` and
+  `shrincs_funding_signature` bytes it sent before for that `funding_txid`,
+  and MUST NOT sign again. A new stateful signature would spend a leaf of its
+  tree for nothing. PR 1371's rules for nonces decide what a retransmitted
+  partial signature is. Re-signing a phase-one announcement under `0x03` (see
   [Phases and verifier rules](#phases-and-verifier-rules)) is a new
   signature, not a retransmission, and is sent once.
 
@@ -659,7 +694,11 @@ The receiver:
 - MUST build the same `channel_announcement_2` and verify `node_signature`
   with the sender's identity record, under
   [Phases and verifier rules](#phases-and-verifier-rules).
-- if the signature is invalid, MAY send a `warning` and close the
+- MUST verify the funding contribution: a partial signature as PR 1371's
+  partial signature verification does, adapted to P-521 (A6), or a P-521
+  signature under the sender's `p521_key`, and a SHRINCS signature under the
+  sender's `shrincs_key`.
+- if a signature is invalid, MAY send a `warning` and close the
   connection, or send an `error` and fail the channel.
 - if the sender's scheme is one it cannot verify, SHOULD send a `warning`
   and MUST NOT announce the channel. A peer that sends what its channel
@@ -679,41 +718,50 @@ Type 267, as in PR 1371.
 | 6 | `capacity_satoshis` | Unchanged |
 | 8 | `node_id_1`, a point | `identity_record_1`: the identity record of `node_id_1` |
 | 10 | `node_id_2`, a point | `identity_record_2`: the identity record of `node_id_2` |
-| 12, 14 | `bitcoin_key_1`, `bitcoin_key_2` | Not used |
+| 12 | `bitcoin_key_1` | `funding_keys_1`: [`67*byte`:`p521_key`][`48*byte`:`shrincs_key`], the funding keys of `node_id_1` |
+| 14 | `bitcoin_key_2` | `funding_keys_2`: the same for `node_id_2` |
 | 16 | `merkle_root_hash` | Not used |
 | 18 | `outpoint` | Unchanged |
-| 20 | | `identity_salt`: [`32*byte`:`salt`] |
-| 22 | | `identity_path`: [`...*sha256`:`path`], leaf toward root |
 | 240 | `signature`, one BIP 340 signature | `node_signature_1`: a signature field |
 | 242 | | `node_signature_2`: a signature field |
+| 244 | | `p521_funding_signature`: a signature field with scheme `0x01` holding one 133-byte signature (the aggregate) or two (one per `p521_key`, in the order of the nodes) |
+| 246 | | `shrincs_funding_signature_1`: a signature field with scheme `0x02`, under the `shrincs_key` of `funding_keys_1` |
+| 248 | | `shrincs_funding_signature_2`: the same for `funding_keys_2` |
 
 `node_id_1` and `node_id_2` are not sent; they are computed from the
-records. Types 8 to 22 are in the signed range, so both signatures cover
-both records, the salt and the path. Types 240 and 242 are not.
+records. Types 8 to 18 are in the signed range, so every signature covers
+both identity records and both sets of funding keys. Types 240 and above are
+not. Types 12 and 14 keep PR 1371's numbers with a different content, and
+types 244 to 248 are new: the funding keys are needed to rebuild the three
+leaves, and the funding signatures are the proof.
 
 The sender:
 
 - MUST set `short_channel_id`, `outpoint` and `capacity_satoshis` as PR
   1371 does.
 - MUST set `identity_record_1` and `identity_record_2` to the two nodes'
-  records, such that `node_id_1` is less than `node_id_2`.
-- MUST set `identity_salt` to the salt of the funding output's identity
-  leaf, and `identity_path` to the hashes from that leaf to the root.
-- MUST NOT set `bitcoin_key_1`, `bitcoin_key_2` or `merkle_root_hash`.
+  records, such that `node_id_1` is less than `node_id_2`, and
+  `funding_keys_1` and `funding_keys_2` to the funding keys of the same two
+  nodes in the same order.
+- MUST NOT set `merkle_root_hash`.
 - MUST set `node_signature_1` and `node_signature_2` to the two nodes'
   signature fields from `announcement_signatures_2`.
+- MUST set the funding signature fields as the sender's phase requires under
+  [The funding-key proof](#the-funding-key-proof), from the nodes'
+  `announcement_signatures_2`.
 
 The receiver:
 
 - if `short_channel_id`, `outpoint`, `capacity_satoshis`, either identity
-  record, `identity_salt`, `identity_path` or either node signature is
-  missing:
+  record, either `funding_keys`, either node signature, or the funding
+  signature fields its phase requires are missing:
     - SHOULD send a `warning`, MAY close the connection, and MUST ignore
       the message.
-- if `bitcoin_key_1`, `bitcoin_key_2` or `merkle_root_hash` is present, or
-  either identity record is invalid, or `node_id_1` is not less than
-  `node_id_2`, or the length of `identity_path` is not a multiple of 32 or
-  exceeds 128 hashes (A7):
+- if `merkle_root_hash` is present, or either identity record is invalid,
+  or either `funding_keys` has the wrong length or an invalid `p521_key`,
+  or `node_id_1` is not less than `node_id_2`, or the signature in
+  `p521_funding_signature` is neither 133 nor 266 bytes, or exactly one of
+  the two SHRINCS funding signatures is present:
     - SHOULD send a `warning`, MAY close the connection, and MUST ignore
       the message.
 - MUST perform the steps of [Verification](#verification), handling a
@@ -721,18 +769,13 @@ The receiver:
 - if the computed root does not match the output:
     - SHOULD send a `warning`, MAY close the connection, and MUST ignore
       the message.
-- if either signature uses a scheme it cannot verify:
+- if any signature uses a scheme it cannot verify:
     - MUST ignore the message and SHOULD NOT send a `warning`.
-- if either signature is invalid:
+- if any signature it checks is invalid:
     - SHOULD send a `warning`, MAY close the connection, and MUST ignore
       the message.
 - otherwise MUST proceed as PR 1371 does, including its rule for two valid
   announcements of the same transaction with different node ids.
-
-A receiver SHOULD do the cheap checks (record validity, output lookup, the
-Merkle path) before verifying signatures, since a stateless SHRINCS
-verification costs up to 2,792 SHA-256 compressions (SHRINCS specification,
-verification table).
 
 ### `channel_update_2`
 
@@ -906,7 +949,7 @@ senders can rely on it.
 
 All sizes are computed by `scripts/sizes.py` (`make sizes`), and
 `make check` fails if the tables below are not its current output. The
-inputs it copies from sources, the assumptions it makes (A6 and A7 above)
+inputs it copies from sources, the assumptions it makes (A5 and A6 above)
 and the illustrative message contents are listed at the top of the script.
 The message contents are: a mainnet channel of 10,000,000 satoshis with no
 `features`; an update that sets `cltv_expiry_delta`, `htlc_maximum_msat`
@@ -914,7 +957,7 @@ and `fee_proportional_millionths`; and a node announcement with 6 bytes of
 features, a color, a 16-byte alias and one IPv4 address.
 
 <!-- sizes:begin -->
-Inputs: P-521 key 67 bytes, P-521 signature 133 bytes (assumed). SHRINCS key 48 bytes, stateless signature 5,777 bytes, stateful signature 789 bytes (balanced tree of depth 16). Identity record 119 bytes. Every signature field adds a 1-byte scheme identifier.
+Inputs: P-521 key 67 bytes, P-521 signature 133 bytes (assumed). SHRINCS key 48 bytes, stateless signature 5,777 bytes, stateful signature 789 bytes (balanced tree of depth 16). Identity record 119 bytes. Funding key record 115 bytes. MuSig2 on P-521 is assumed to give a 133-byte aggregate signature and 66-byte partial signatures. Funding signatures are stateful from a tree of depth 16, an illustrative choice. Every signature field adds a 1-byte scheme identifier.
 
 Signature field, the value of one signature TLV, in bytes.
 
@@ -939,25 +982,37 @@ Message sizes in bytes, including the 2-byte type. The PR 1371 column is the sam
 
 | Message | PR 1371 | Phase one: P-521 | Phase two: SHRINCS stateful | Phase two: SHRINCS stateless | Hybrid, stateful | Hybrid, stateless |
 |---|---:|---:|---:|---:|---:|---:|
-| `channel_announcement_2` | 259 | 667 | 1,983 | 11,959 | 2,249 | 12,225 |
-| `announcement_signatures_2` | 146 | 216 | 874 | 5,862 | 1,007 | 5,995 |
+| `channel_announcement_2` | 259 | 937 | 3,705 | 23,657 | 4,107 | 24,059 |
+| `announcement_signatures_2` | 146 | 285 | 1,668 | 11,644 | 1,870 | 11,846 |
 | `channel_update_2` | 100 | 170 | 828 | 5,816 | 961 | 5,949 |
 | `node_announcement_2`, one ML-KEM-768 key | 148 | 1,497 | 2,155 | 7,143 | 2,288 | 7,276 |
 | `node_announcement_2`, two ML-KEM-768 keys | 148 | 2,686 | 3,344 | 8,332 | 3,477 | 8,465 |
 | `node_announcement_2`, one DHKEM-P521+ML-KEM-768 key | 148 | 1,564 | 2,222 | 7,210 | 2,355 | 7,343 |
 
-The largest message above is 12,225 bytes, against a limit of 65,535.
+The largest message above is 24,059 bytes, against a limit of 65,535.
+
+Funding-proof options. The node signatures are scheme 0x01 in the first two rows, the stateful hybrid in rows three to six, and bare stateful SHRINCS in the last. "Proof" is the bytes of the funding-proof records in `channel_announcement_2`. "Per node" is the `announcement_signatures_2` each node sends.
+
+| Funding proof | Proof | `channel_announcement_2` | Per node |
+|---|---:|---:|---:|
+| P-521 aggregate | 136 | 937 | 285 |
+| P-521 separate | 271 | 1,072 | 352 |
+| P-521 aggregate, SHRINCS stateful | 1,724 | 4,107 | 1,870 |
+| P-521 aggregate, SHRINCS stateless | 11,700 | 14,083 | 6,858 |
+| P-521 aggregate only, hybrid node signatures | 136 | 2,519 | 1,076 |
+| P-521 separate, SHRINCS stateless | 11,835 | 14,218 | 6,925 |
+| SHRINCS stateless only, after the cutover | 11,564 | 13,681 | 6,656 |
 
 Per channel: one `channel_announcement_2` and two `channel_update_2`, without batching. The last column scales to 50,000 channels.
 
 | Scheme | Bytes per channel | 50,000 channels |
 |---|---:|---:|
 | PR 1371 | 459 | 23 MB |
-| Phase one: P-521 | 1,007 | 50 MB |
-| Phase two: SHRINCS stateful | 3,639 | 182 MB |
-| Phase two: SHRINCS stateless | 23,591 | 1,180 MB |
-| Hybrid, stateful | 4,171 | 209 MB |
-| Hybrid, stateless | 24,123 | 1,206 MB |
+| Phase one: P-521 | 1,277 | 64 MB |
+| Phase two: SHRINCS stateful | 5,361 | 268 MB |
+| Phase two: SHRINCS stateless | 35,289 | 1,764 MB |
+| Hybrid, stateful | 6,029 | 301 MB |
+| Hybrid, stateless | 35,957 | 1,798 MB |
 
 `channel_update_2` batching: bytes per update for a node with n channels, counting the update and its share of one `channel_update_batch`. "Own" is the unbatched update.
 
@@ -989,12 +1044,17 @@ Stateful budget of a depth-16 node key (65,536 signatures) if each channel's upd
 
 Most of the phase-one growth over PR 1371 is not the signature. A
 `node_announcement_2` grows by the KEM key, 1,184 bytes for ML-KEM-768,
-and a `channel_announcement_2` grows by the two identity records, the salt
-and the path, while its signature grows from 64 to 133 bytes and becomes
-two.
+and a `channel_announcement_2` grows by the two identity records and the two
+funding key records, while its signature grows from 64 to 133 bytes and
+becomes two node signatures and one funding signature (the aggregate) or
+two (separate).
 
-The stateful column uses depth 16. At depth 20 each stateful signature is
-854 bytes against 789 (the depth table).
+The stateful columns use depth 16, for node signatures and funding
+signatures alike. At depth 20 each stateful signature is 854 bytes against
+789 (the depth table). The aggregate column assumes MuSig2 on P-521 (A6);
+the options table shows the separate signatures, and what a stateless
+funding signature costs, which is the question under
+[Open questions](#open-questions).
 
 ## Invoices
 
@@ -1052,20 +1112,28 @@ signature costs up to 2,792 compressions to verify and a hybrid adds a
 P-521 verification. Receivers check records, outputs and Merkle paths
 first, and rate-limit as PR 1371 does.
 
-**Privacy.** The salted identity leaf links an output to its owners only
-when the owners publish the salt.
+**Exposure of funding keys.** An announcement publishes both P-521 funding
+keys, and so the key of the ECC leaf, for the channel's life. See
+[What the announcement reveals about the channel](#what-the-announcement-reveals-about-the-channel).
+
+**Gossip signatures by funding keys.** A funding key now signs a gossip
+digest. Under SHRINCS the context starts with "lightning", so the signature
+is not a transaction signature. P-521 has no context, so for it the
+separation rests on the tagged hash of `MsgHash` and is argued, not proven.
 
 ## Open questions
 
 | Question | What it blocks |
 |---|---|
 | The P-521 signature algorithm (Schnorr or ECDSA), its encoding (132 or 133 bytes), and its nonce derivation for a 521-bit order. The Delving thread raises the nonce question and has no answer. | Test vectors for phase one, and every size by one byte per P-521 signature. |
-| The base layer's leaf and branch hashing, leaf version values, witness version, and `OP_RETURN` behaviour (A1 to A5, A7). | The identity leaf's exact bytes, its test vectors, and the verifier's output check. |
+| The base layer's leaf and branch hashing, leaf version values and witness version (A1 to A3), and the channel type's `FundingRoot` (A4). | The leaves' exact bytes, test vectors, and the verifier's root check. |
 | Whether SHRINCS changes before it is final. | Phase two, and, because the key is committed from phase one, the identity record itself. |
 | One KEM key or two, and the suite identifiers. | Only which `kem_keys` a node must send; the encoding carries both. |
 | When, and by what signal, the P-521 cutover happens. | The end state of phase two: until it happens, a verifier that has not yet seen a node's SHRINCS signature can be fed forged P-521 messages for it. |
-| Which message carries `identity_salt` and the peers' identity records when a channel is opened or spliced. | The channel specification, and so every announcement. Owned by pq-lightning-channels. |
-| How a peer learns the other's identity record over the transport for an unannounced channel, and how a node id is bound to the transport's static KEM key when there is no gossip. | Opening channels with nodes that have not announced. Owned with pq-bolt-noise. |
+| MuSig2 on P-521 (A6): `KeyAgg`, nonce derivation for a 521-bit order, and the sizes of nonces and partial signatures. If the aggregate is unavailable, the announcement carries separate signatures: 271 bytes of funding proof instead of 136, and `channel_announcement_2` is 1,072 bytes against 937 (computed, [Sizes](#sizes)). The format carries either, told apart by length; how two peers agree on which a channel uses is not specified, since PR 1371 has no separate path. | The aggregate path and every size that assumes it. The separate path needs `KeyAgg` to check that the two keys form the ECC leaf's key, so it depends on the same specification. |
+| A stateful SHRINCS funding key that signs the announcement spends a leaf. The channel design makes leaf n of the funding key sign commitment number n, with no separate counter, so an announcement has no commitment number to sign under. Two options are visible, neither settled: sign the announcement with the stateless path for this one signature, which with hybrid node signatures makes `channel_announcement_2` 14,083 bytes against 4,107 with stateful ones; or sign it with P-521 funding signatures only, 2,519 bytes, until a later phase, which after the cutover leaves no way to announce. A change to the channel design that reserves leaves for non-commitment signatures would be a third, and belongs to pq-lightning-channels. All sizes from the options table of [Sizes](#sizes). | The SHRINCS funding signatures of phase two, and so announcements after the P-521 cutover. Until then they are optional. |
+| What the announcement reveals that a force close would not: both P-521 funding keys (a force close through the ECC leaf shows only their aggregate), both SHRINCS funding keys, and the tie of each to a node id. For an announced channel the ECC leaf's key is public from the announcement on. The cost is argued in [What the announcement reveals about the channel](#what-the-announcement-reveals-about-the-channel), not measured. An unannounced channel reveals nothing. | Whether announced channels should accept exposure to a P-521 break from the day of announcement. |
+| A node that was never announced and is reached by URI has no `node_announcement` to read its keys from. How such a peer's identity record and KEM keys are learned, and how a node id is bound to a transport static key then. A legacy `node_announcement` carrying the keys in a TLV is signed by the legacy node key; how that signature is tied to an identity record's node id is not specified here. | Connecting to unannounced nodes by URI, and using legacy announcements as the bootstrap. Owned with pq-bolt-noise. |
 | Where a routing node keeps the state counter of its node key. The SHRINCS state guide says a filesystem or an SQL database alone is not suitable. | Recommending stateful gossip signing at all. With batching, stateless signing may be the better default. |
 | Whether batching becomes mandatory for phase-two verifiers, and how gossip queries ask for a batch. | Relying on batching to make stateless signing affordable. |
 | Whether `channel_announcement_2` and the other messages keep PR 1371's message types behind a feature bit or take new ones. | Interoperation with nodes that run PR 1371. |
@@ -1075,7 +1143,8 @@ when the owners publish the salt.
 
 1. [PR 1371][pr1371]: "extension-bolt: taproot gossip (features
    70/71/72/73/74/75) - Version 2", lightning/bolts, open, read from the
-   diff on 2026-12-07.
+   diff on 2026-12-07 and re-read for the funding-key proof the same day, at
+   head `9bb0cb5033b719f2b690dab8aa3e6a43ef5760f2`.
 2. BOLT 7, "P2P Node and Channel Discovery", lightning/bolts master at
    `191462825ae341f0a27098765c075f01ca9bc6c2`.
 3. BOLT 1, "Base Protocol", same commit: the 65,535-byte message limit.
@@ -1088,7 +1157,10 @@ when the owners publish the salt.
 6. [pq-sphinx][pq-sphinx] and its draft
    [onion routing specification][pq-sphinx-spec]; public key sizes from its
    `make sizes`.
-7. pq-lightning-channels, `docs/design.md`, the funding output and keys.
+7. pq-lightning-channels, `docs/design.md`, the funding output and keys, as
+   read before its rewrite to three leaves. The three-leaf tree and the rule
+   that leaf n of the funding key signs commitment number n are the owner's
+   instruction of 2026-12-07; the rewritten text was not read.
 8. pq-bolt-noise, `docs/design.md`, "Node identity and keys".
 9. BIP 340, BIP 341, BIP 360, recalled for A1 and A2, not re-read.
 
