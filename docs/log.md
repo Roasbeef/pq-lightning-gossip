@@ -88,3 +88,38 @@ stateful SHRINCS funding signature spends, and what the announcement
 reveals. Re-read BOLTs PR 1371 (head `9bb0cb5`) for its proofs and
 `announcement_signatures_2`. `docs/next.md` was rewritten. The rewritten
 pq-lightning-channels design was not read.
+
+## [2026-12-07] change | Add the wiki layer, the index and the raw pointers
+
+Brought the documentation to the layout pq-sphinx uses. Added the wiki
+schema to `AGENTS.md` (frontmatter, links, ingest, query, lint) and updated
+its layout block. Added `docs/index.md`, eight pointer files in `docs/raw/`
+(BOLTs PR 1371, BOLT 7 and BOLT 1, the SHRINCS specification, Delving 3338,
+owner direction, the sibling repositories, sources recalled and not read, the
+LLM wiki gist), and the wiki: an overview, `open-questions.md`, ten concept
+pages, eight source pages and two implementation pages. `scripts/doc_check.sh`
+now also fails on a wiki page without frontmatter, with an unknown type or a
+missing source path, on a wiki or raw file missing from the index, and on a
+wiki page with no inbound link. No spec, ADR, analysis or size changed.
+
+## [2026-12-07] lint | First pass over the new wiki
+
+Checked the new pages against the spec, the analysis, the ADRs and the
+handoff; links, frontmatter, index coverage and inbound links by
+`make check`, which passed with `make sizes` output unchanged. Two problems
+in the existing documents, recorded in `docs/wiki/open-questions.md` and not
+fixed: the spec's rule that a phase-two verifier ignores scheme `0x02` before
+the cutover conflicts with the SHRINCS funding signature fields, which carry
+scheme `0x02` and may be sent before it (Q19), and `docs/next.md` names a
+commit older than the tree it describes (Q20). The comment in
+`scripts/doc_check.sh` that said the repository has no wiki was updated. Where
+the record of a read is unclear (BOLT 7 and BOLT 1, the sibling repositories),
+the raw files say so.
+
+## [2026-12-07] change | Scope the scheme rules to identity-key signatures
+
+The lint pass found that the verifier rule on scheme `0x02` before the
+cutover, read literally, dropped any `channel_announcement_2` carrying
+SHRINCS funding signatures, which the funding-key proof allows. The spec's
+"Phases and verifier rules" now says its rules are for signatures made with
+a node's identity keys. The open-questions page records the fix.

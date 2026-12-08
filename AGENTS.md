@@ -10,7 +10,9 @@ changing either.
 
 `docs/next.md` is the handoff: where the documents are, the rulings already
 proposed, what is deliberately open, and what to do next. Read it before
-planning. Rewrite it when you finish a body of work.
+planning. Rewrite it when you finish a body of work. `docs/index.md` is the
+catalog of every document, and `docs/wiki/open-questions.md` is every open
+question in one place.
 
 ## Layout
 
@@ -20,15 +22,70 @@ AGENTS.md             This file.
 LICENSE               MIT.
 Makefile              make check, make sizes.
 scripts/
-  doc_check.sh        Fails on a relative markdown link that does not resolve.
+  doc_check.sh        Fails on a broken relative link, a wiki page missing
+                      frontmatter, or a wiki or raw file missing from the index.
   sizes.py            Computes every size table the spec quotes.
 docs/
   next.md             The handoff.
   log.md              Append-only record of changes and source reads.
+  index.md            Catalog of every document in docs/. Read this first.
   signatures.md       The analysis: which signature scheme, and the two phases.
   spec/pq-gossip.md   The draft spec, a delta on BOLTs PR 1371.
   adr/                Decision records, append-only numbering.
+  raw/                Pointers to sources. Read them, never edit them.
+  wiki/               Pages maintained by the agent.
+    overview.md
+    open-questions.md
+    concepts/         One page per idea or mechanism.
+    sources/          One summary page per file in docs/raw/.
+    implementation/   One page per script.
 ```
+
+## The wiki
+
+The docs follow the "LLM wiki" pattern: raw sources that never change, a
+wiki of pages the agent maintains, and this schema. The spec, the analysis
+and the decision records are the primary documents; the wiki distills them
+and does not replace them.
+
+Every wiki page starts with YAML frontmatter:
+
+```yaml
+---
+title: Short title
+type: overview | concept | implementation | source | questions
+updated: YYYY-MM-DD
+sources: [paths relative to the repo root]
+---
+```
+
+Pages link to each other with relative markdown links, so they render on
+GitHub and in Obsidian alike. Every page has at least one inbound link, and
+`docs/index.md` lists all of them and every file in `docs/raw/`. Keep a page
+to one subject. A wiki page that summarizes the spec or the script must not
+add a claim they do not make.
+
+Each claim says how it is known: stated in a source, computed by the script,
+tested, or argued in prose. If something was not read or not run, say so.
+Nothing about this design's security is proven; no page may suggest
+otherwise.
+
+**Ingest.** A new source lands in `docs/raw/` under a dated name, as a
+pointer: the URL or citation, the revision or date read, and what was read and
+what was not. Do not copy copyrighted text. Read it, write a summary page in
+`docs/wiki/sources/`, update every concept page it touches, flag any claim it
+contradicts, update `docs/index.md`, and append to `docs/log.md`.
+
+**Query.** Read `docs/index.md`, then the pages it points to, then the spec,
+the raw sources and the script where a page is not enough. If the answer is
+something a future reader would want, file it as a page or a section and log
+it.
+
+**Lint.** Check for contradictions between pages and documents, claims the
+spec or script has made stale, pages with no inbound link, concepts mentioned
+without a page, and broken links. Run `make check` and `make sizes`, since
+pages quote their output. Record any contradiction in
+`docs/wiki/open-questions.md`; do not pick a winner silently. Log the pass.
 
 ## Sources and claims
 
