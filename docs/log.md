@@ -61,3 +61,11 @@ messages under the phase rules draw no warning; receivers keep a batch
 while an update refers to it; the stateful size formula caps the index
 width at 64 bits; `kem_keys` is sized at its spec type. The review found
 the numbers in prose consistent with the script and the SHRINCS source.
+
+## [2026-12-07] change | Record two owner rulings as not yet applied
+
+Added a section to `docs/next.md`: the identity leaf is dropped in favour
+of funding-key signatures over the revealed leaves, and peers learn keys
+from gossip, so the requirements this draft put on pq-lightning-channels
+and pq-bolt-noise are withdrawn. Neither ruling is applied to the spec,
+the ADRs or the size script yet.

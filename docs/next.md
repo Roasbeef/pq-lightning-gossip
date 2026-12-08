@@ -39,6 +39,27 @@ These are proposals, not rulings. Each has an ADR.
 - Batching of `channel_update_2` is recommended for phase two, with
   verification specified from phase one.
 
+## Owner rulings not yet applied
+
+Two rulings were made on 2026-12-07 after this draft was written. The
+spec, ADR-001, `scripts/sizes.py` and `signatures.md` do not reflect them
+yet, and applying them is the first step under "What to do next".
+
+- There is no identity leaf. The funding tree commits to a P-521 leaf, a
+  SHRINCS leaf and a combined leaf. The announcement reveals the leaves
+  and the funding keys sign it, as BOLTs PR 1371 does with
+  `merkle_root_hash`. ADR-001 is to be superseded by a new ADR that
+  records the removal, and the requirement on pq-lightning-channels below
+  is withdrawn.
+- A node learns a peer's keys from gossip. The existing gossip network
+  bootstraps the new one, in the P-521 phase as well, and today's
+  `node_announcement` can carry the new keys in a TLV. The requirement on
+  pq-bolt-noise below is withdrawn. The one case left is a node that was
+  never announced and is reached by URI, which stays an open item.
+
+The identity record and the node id built from it are not affected by
+either ruling.
+
 ## Deliberately open
 
 The spec's [Open questions](spec/pq-gossip.md#open-questions) lists each
@@ -81,6 +102,11 @@ pq-sphinx must assign suite identifiers, which `kem_keys` uses.
 - Signing times were not measured.
 
 ## What to do next
+
+0. **Apply the owner rulings above.** Remove the identity leaf from the
+   spec, the size script and `signatures.md`, and supersede ADR-001.
+   Exit: `make check` exits 0 and
+   `grep -ri "identity leaf\|identity_salt" docs/spec` finds nothing.
 
 1. Owner rulings on ADR-001 and ADR-002. Exit: each ADR's status says
    accepted or rejected, with a dated note.
