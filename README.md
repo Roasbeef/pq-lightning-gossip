@@ -14,7 +14,7 @@ security is proven.
 - [Signatures for gossip and invoices](docs/signatures.md): the analysis,
   and the plan to sign with P-521 first and add SHRINCS later.
 - [Draft spec](docs/spec/pq-gossip.md): node identity, agile signatures,
-  KEM keys, the identity leaf, the messages, sizes.
+  KEM keys, the funding-key proof, the messages, sizes.
 - [Decision records](docs/adr/README.md).
 - [Handoff](docs/next.md): where the work is and what is open.
 

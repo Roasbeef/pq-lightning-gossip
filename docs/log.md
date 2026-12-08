@@ -69,3 +69,22 @@ of funding-key signatures over the revealed leaves, and peers learn keys
 from gossip, so the requirements this draft put on pq-lightning-channels
 and pq-bolt-noise are withdrawn. Neither ruling is applied to the spec,
 the ADRs or the size script yet.
+
+## [2026-12-07] change | Apply the two owner rulings: no identity leaf, keys from gossip
+
+Removed the identity leaf from the spec, `scripts/sizes.py`,
+`docs/signatures.md` and the README. The spec has a new section, "The
+funding-key proof": the announcement carries both nodes' funding keys, a
+verifier recomputes the root of the three-leaf tree and compares it with the
+output, and the funding keys sign (a P-521 aggregate or separate P-521
+signatures, then SHRINCS signatures in phase two). `identity_salt`,
+`identity_path` and the old assumptions A4, A5 and A7 are gone; new
+assumptions A4 (`FundingRoot`) and A6 (MuSig2 on P-521) were added. ADR-001
+is marked superseded and ADR-003 records the removal; ADR-002 has a dated
+addendum. The spec says a node learns a peer's keys from gossip, and the
+requirement on pq-bolt-noise is withdrawn. Three questions were written into
+the open questions without a mechanism: MuSig2 on P-521, the state a
+stateful SHRINCS funding signature spends, and what the announcement
+reveals. Re-read BOLTs PR 1371 (head `9bb0cb5`) for its proofs and
+`announcement_signatures_2`. `docs/next.md` was rewritten. The rewritten
+pq-lightning-channels design was not read.
