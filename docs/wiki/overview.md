@@ -1,16 +1,16 @@
 ---
 title: Overview
 type: overview
-updated: 2026-12-07
-sources: [README.md, docs/next.md, docs/signatures.md, docs/spec/pq-gossip.md, docs/adr/README.md]
+updated: 2026-12-09
+sources: [README.md, docs/next.md, docs/formal/lean/README.md, docs/signatures.md, docs/spec/pq-gossip.md, docs/adr/README.md]
 ---
 
 # Overview
 
 This repository specifies Lightning gossip, and what invoices need from it,
 for channels whose funding output is a tree of scripts with P-521 and SHRINCS
-signatures. It holds documents and one script that computes sizes. There is
-no implementation, the spec is draft 0, and nothing about its security is
+signatures. It holds documents, one script that computes sizes and a Lean model of
+the message encodings. There is no implementation, the spec is draft 0, and nothing about its security is
 proven.
 
 Gossip version 2 ([BOLTs PR 1371](sources/bolts-pr-1371.md)) assumes
@@ -46,6 +46,13 @@ and says what phase one gives up. Three
 [decision records](../adr/README.md) exist: ADR-001 is superseded, and
 ADR-002 and ADR-003 are proposed and wait for the owner's ruling. The
 handoff, [docs/next.md](../next.md), lists what to do next.
+
+A [Lean 4 model](../formal/lean/README.md), built by `make lean`, machine
+checks that each message's encoding round trips, is canonical and injective,
+and has the stated length, and that its recomputed size tables agree with the
+script. It covers encodings only, with no hash, P-521 or SHRINCS, and it found
+seven decoding rules the spec leaves open, listed in
+[open questions](open-questions.md).
 
 Sizes are computed by [scripts/sizes.py](implementation/sizes-script.md), and
 `make check` fails if the tables in the spec are stale. The facts the spec

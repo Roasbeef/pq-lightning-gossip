@@ -145,7 +145,8 @@ What that does not give you:
 - No implementation, no test vectors, and no signing or verification time.
   The SHRINCS specification gives 1,707,229 SHA-256 compressions for an
   average stateless signature; it was not timed here.
-- No security proof or model of the design. The security considerations in the spec are
+- No security proof and no formal model of the design's security. The Lean model
+  covers encodings only, and the security considerations in the spec are
   arguments in prose.
 - The P-521 signature algorithm is not chosen, and MuSig2 on P-521 does not
   exist, so the 133 byte signature and the aggregate funding signature are
@@ -160,7 +161,7 @@ What that does not give you:
 - A node that was never announced and is reached by URI has no
   announcement to learn KEM keys from.
 
-[Open questions](docs/wiki/open-questions.md) lists all 18, each with what
+[Open questions](docs/wiki/open-questions.md) lists all 19, each with what
 it blocks. They are tracked as GitHub issues in this repository, linked
 from that page.
 
