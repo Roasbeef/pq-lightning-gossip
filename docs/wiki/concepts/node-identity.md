@@ -1,7 +1,7 @@
 ---
 title: Node identity
 type: concept
-updated: 2026-12-07
+updated: 2026-12-09
 sources: [docs/spec/pq-gossip.md, docs/adr/002-two-phase-signatures.md, docs/signatures.md]
 ---
 
@@ -10,7 +10,7 @@ sources: [docs/spec/pq-gossip.md, docs/adr/002-two-phase-signatures.md, docs/sig
 A node id is a 32-byte hash of an identity record, not a public key. The
 record is a TLV stream holding the node's P-521 key (type 0, 67 bytes) and
 its SHRINCS key (type 2, 48 bytes), so it is 119 bytes (computed by
-[the size script](../implementation/sizes-script.md)). The id is
+[the size tool](../implementation/size-tool.md)). The id is
 `H_tag("lightning/node_id", identity_record)`. Node ids are ordered as 32-byte
 strings. Odd record types are reserved for keys of later schemes, which a
 reader that does not know them skips but still hashes.

@@ -1,7 +1,7 @@
 ---
 title: The funding-key proof
 type: concept
-updated: 2026-12-07
+updated: 2026-12-09
 sources: [docs/spec/pq-gossip.md, docs/adr/003-no-identity-leaf.md, docs/adr/001-identity-leaf.md]
 ---
 
@@ -26,7 +26,7 @@ two node signatures stay, since without them anyone could announce an output
 under two other nodes' ids. Verification does the cheap checks first: the
 output, the node ids, the root, and only then signatures.
 
-Sizes, from [the size script](../implementation/sizes-script.md) as quoted in
+Sizes, from [the size tool](../implementation/size-tool.md) as quoted in
 the spec: `channel_announcement_2` is 259 bytes in PR 1371, 937 with the
 aggregate in phase one and 1,072 with separate signatures.
 

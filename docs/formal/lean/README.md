@@ -7,7 +7,7 @@ an encoder and a decoder over bytes. It proves that the two invert each
 other, that the encoding is canonical and injective, and that the encoded
 length is a stated function of the fields. It then recomputes the spec's
 size tables by encoding concrete messages and checks them against the
-numbers [scripts/sizes.py](../../../scripts/sizes.py) prints.
+numbers `cmd/gossipsize` (the size tool at the repository root) prints.
 
 `make lean` from the repository root builds the project, which runs every
 proof and every `#guard`, and then prints the axioms of the headline
@@ -108,7 +108,7 @@ usage bits, UTF-8 of the alias, and that a DNS hostname is ASCII (its
 
 ## The size tables
 
-`Sizes.lean` builds each message with the contents `scripts/sizes.py` uses
+`Sizes.lean` builds each message with the contents `cmd/gossipsize` uses
 (a channel of 10,000,000 satoshis with no features, an update that sets
 `cltv_expiry_delta` to 144, `htlc_maximum_msat` to 9,900,000,000 and
 `fee_proportional_millionths` to 500, a node announcement with 6 bytes of
@@ -117,15 +117,18 @@ zero bytes for keys and signatures, encodes it, and measures it. Every table
 the spec quotes is recomputed this way: the signature field, the stateful
 signature by depth, the message sizes, the largest message, the funding-proof
 options, bytes per channel, batching, batch proof sizes and the stateful
-budget. `#guard` compares each with the numbers the script printed on
-2026-12-08, copied from its output, and every measured message is decoded
-again. The PR 1371 column has no message of this model behind it; it is
-computed from PR 1371's value lengths with the same TLV encoder.
+budget. `#guard` compares each with numbers copied from the output of the earlier
+Python script, `scripts/sizes.py`, run on 2026-12-08. `cmd/gossipsize`, which
+replaced that script on 2026-12-09, printed byte-identical output to it on one
+run, so the numbers are the ones the tool prints. Every measured message is
+decoded again. The PR 1371 column has no message of this model behind it; it
+is computed from PR 1371's value lengths with the same TLV encoder. The tool
+measures that column from lnd's own `lnwire` types.
 
-All of them agree: no number in the model differs from the script or from
-the copy in the spec. One cell needed care. The stateless hybrid at n = 10
-in the batching table is exactly 765.5 bytes, and the script's Python
-`round` takes it to the even neighbour, 766. The model rounds a half to the
+All of them agree: no number in the model differs from the earlier script's
+output or from the copy in the spec. One cell needed care. The stateless hybrid at n = 10
+in the batching table is exactly 765.5 bytes, and Python's
+`round`, which the earlier script used, takes it to the even neighbour, 766. The model rounds a half to the
 even neighbour too, and a `#guard` records that the half occurs.
 
 The checks were shown to bite. Changing the stateless SHRINCS size from

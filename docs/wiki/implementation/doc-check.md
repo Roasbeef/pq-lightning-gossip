@@ -1,7 +1,7 @@
 ---
 title: The document check
 type: implementation
-updated: 2026-12-07
+updated: 2026-12-09
 sources: [scripts/doc_check.sh, Makefile, AGENTS.md]
 ---
 
@@ -24,4 +24,4 @@ page, so that no page is an orphan.
 The check does not read prose, so it cannot find a stale claim or a
 contradiction between pages. That is the lint operation in `AGENTS.md`, done by
 the agent that maintains the wiki. The size tables have their own check, in
-[the size script](sizes-script.md).
+[the size tool](size-tool.md).

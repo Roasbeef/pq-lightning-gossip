@@ -7,11 +7,13 @@ invoices, how a node's identity carries over from P-521 to SHRINCS, how a
 channel announcement proves ownership of a script-tree funding output, and
 what it costs.
 
-This is a draft. There is no protocol code: the repository holds an
-analysis, a draft spec written as a delta on gossip version 2 ([BOLTs PR
+This is a draft. There is no implementation of the protocol: no signing, no
+verification and no gossip logic. The repository holds an analysis, a draft
+spec written as a delta on gossip version 2 ([BOLTs PR
 1371](https://github.com/lightning/bolts/pull/1371)), decision records, a
-wiki, and one script, `scripts/sizes.py`, that computes every size the spec
-quotes. TLV types, message types, feature bits and scheme identifiers are
+wiki, a Go package, `pqgossip`, with the wire encodings of the spec's records
+and messages, a size tool, `cmd/gossipsize`, that prints every size the spec
+quotes by serializing those messages, and a Lean model of the encodings. TLV types, message types, feature bits and scheme identifiers are
 placeholders. The base layer has no BIP text yet, so what the spec needs from
 it is listed as assumptions. Nothing about its security is proven, and the
 decision records are proposed, not accepted.
@@ -80,7 +82,7 @@ announcement.
 
 ## What it costs
 
-Sizes are computed by `scripts/sizes.py` and printed by `make sizes`. They
+Sizes are measured by `cmd/gossipsize` and printed by `make sizes`. They
 assume a depth-16 stateful SHRINCS signature (789 bytes), a 5,777 byte
 stateless one, and a 133 byte P-521 signature, which is itself an
 assumption. Message sizes include the 2-byte type.
@@ -92,7 +94,7 @@ assumption. Message sizes include the 2-byte type.
 | `channel_update_2` | 100 | 170 | 828 | 5,816 | 5,949 |
 | `node_announcement_2`, one ML-KEM-768 key | 148 | 1,497 | 2,155 | 7,143 | 7,276 |
 
-The largest message in the script's tables is 24,059 bytes against the
+The largest message in the tool's tables is 24,059 bytes against the
 65,535 byte message limit, so nothing blocks SHRINCS on size. Per channel,
 meaning one announcement and two updates, the totals are 459 bytes today,
 1,277 bytes in phase one, 5,361 with stateful SHRINCS and 35,289 with
@@ -105,35 +107,43 @@ default, and it is large. The optional `channel_update_batch` signs all of a
 node's updates with one signature over a Merkle root: for a node with 100
 channels a stateless update costs 321 bytes batched against 5,816
 unbatched, and a depth-16 stateful node key refreshing every channel daily
-lasts 65,536 days at 1,000 channels batched instead of 65. The script also
+lasts 65,536 days at 1,000 channels batched instead of 65. The tool also
 prices the funding proof by option; with an aggregate P-521 proof and
 stateless SHRINCS funding signatures, `channel_announcement_2` is 14,083
 bytes.
 
 ## Use
 
-There is no code to import. The two commands that exist:
+The Go package `pqgossip` encodes and decodes the spec's messages. The
+commands that exist:
 
 ```sh
 make sizes   # print the size tables the spec quotes
-make check   # check the docs and that the spec's tables match the script
+make check   # Go format, vet and tests, the docs, and that the spec's tables match the tool
 make lean    # build the Lean model of the message encodings (needs elan)
 ```
 
 ## Formal Verification & Testing
 
-`make check` was run on this tree and passed (`doc-check: ok`,
-`sizes-check: ok`). It checks that every relative link resolves, that every
-wiki page has frontmatter, appears in the index and has an inbound link,
-and that the tables between the `sizes:begin` and `sizes:end` markers in
-the spec are exactly the output of `scripts/sizes.py`. The sizes follow
-from the spec's field layouts and the figures cited from the SHRINCS
-specification; they are arithmetic, not measurements of an implementation.
+`make check` runs `gofmt`, `go vet` and `go test`, then checks that every
+relative link resolves, that every wiki page has frontmatter, appears in the
+index and has an inbound link, and that the tables between the `sizes:begin`
+and `sizes:end` markers in the spec are exactly the output of
+`cmd/gossipsize`. The Go tests round trip every message with generated
+contents, check that each message refuses to decode without a compulsory
+record, check the node id against a hash written out by hand, and check that
+each record refuses a malformed value. Every message size is the length of a
+message that was built and serialized, and the PR 1371 column is measured from
+lnd's own `lnwire` types. The key and signature lengths that go into the
+messages are the spec's assumptions and the figures cited from the SHRINCS
+specification, so the sizes are measurements of an encoding of the spec, not
+of a protocol implementation.
 
 A Lean 4 model in [docs/formal/lean](docs/formal/lean/README.md), built by
 `make lean` (not part of `make check`), machine checks that the five
 messages' encodings round trip, are canonical and injective, and have the
-stated lengths, and that its recomputed size tables agree with the script.
+stated lengths, and that its recomputed size tables agree with the numbers
+`cmd/gossipsize` prints.
 It also bounds the signature verifications for one `channel_announcement_2`.
 It models encodings only, with no hash, P-521 or SHRINCS, so it proves
 nothing about signatures, node ids or the security of the design. Seven
@@ -142,7 +152,8 @@ decoding rules the spec leaves open are tracked in
 
 What that does not give you:
 
-- No implementation, no test vectors, and no signing or verification time.
+- No implementation of the protocol (the Go package is an encoding only), no
+  test vectors, and no signing or verification time.
   The SHRINCS specification gives 1,707,229 SHA-256 compressions for an
   average stateless signature; it was not timed here.
 - No security proof and no formal model of the design's security. The Lean model
@@ -183,9 +194,11 @@ from that page.
 
 ```text
 README.md        This file.
-AGENTS.md        The rules for the documents and the script.
+AGENTS.md        The rules for the documents and the Go code.
 Makefile         make check, make sizes, make lean.
-scripts/         doc_check.sh and sizes.py.
+*.go             Package pqgossip: the wire encodings of the messages.
+cmd/gossipsize/  Prints the size tables the spec quotes.
+scripts/         doc_check.sh.
 docs/formal/lean The Lean model of the message encodings.
 docs/            Spec, analysis, ADRs, handoff, log, raw pointers and the wiki.
 ```
@@ -203,12 +216,12 @@ is the channel state machine and the funding output, and it must define
 ## Checks
 
 ```sh
-make check   # doc links, wiki frontmatter and index, and the spec's size tables
+make check   # Go format, vet and tests, doc links, wiki frontmatter and index, and the spec's size tables
 make sizes   # the size tables
 make lean    # the Lean model, separate from check
 ```
 
-`check` and `sizes` need only bash and Python 3; `lean` needs elan.
+`check` and `sizes` need bash and Go; `lean` needs elan.
 
 ## License
 

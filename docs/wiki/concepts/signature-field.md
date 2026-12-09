@@ -1,7 +1,7 @@
 ---
 title: The signature field
 type: concept
-updated: 2026-12-07
+updated: 2026-12-09
 sources: [docs/spec/pq-gossip.md, docs/adr/002-two-phase-signatures.md, docs/signatures.md]
 ---
 
@@ -33,6 +33,6 @@ distinct keys.
 A SHRINCS signature says which path made it in its first byte, the
 indicator. A signature field's size in each scheme, and the whole-message
 sizes, are in the spec's Sizes section, computed by
-[the size script](../implementation/sizes-script.md). Which scheme a verifier
+[the size tool](../implementation/size-tool.md). Which scheme a verifier
 accepts depends on its phase: see [Phases and cutover](phases-and-cutover.md).
 Which state a stateful signature spends: see [SHRINCS state](shrincs-state.md).

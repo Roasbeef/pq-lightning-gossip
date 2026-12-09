@@ -1,7 +1,7 @@
 ---
 title: KEM keys in gossip
 type: concept
-updated: 2026-12-07
+updated: 2026-12-09
 sources: [docs/spec/pq-gossip.md, docs/signatures.md, docs/next.md]
 ---
 
@@ -26,4 +26,4 @@ attacker who can forge P-521 at the time can publish their own key under a
 node's id. The case with no answer is a node never announced and reached by
 URI. See [open questions](../open-questions.md) and
 [Security properties](security-properties.md). Sizes of the KEM keys are
-copied into the size script from pq-sphinx's `make sizes`.
+copied into the size tool from pq-sphinx's `make sizes`.

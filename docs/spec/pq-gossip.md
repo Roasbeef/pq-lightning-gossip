@@ -956,10 +956,11 @@ senders can rely on it.
 
 ## Sizes
 
-All sizes are computed by `scripts/sizes.py` (`make sizes`), and
-`make check` fails if the tables below are not its current output. The
-inputs it copies from sources, the assumptions it makes (A5 and A6 above)
-and the illustrative message contents are listed at the top of the script.
+All sizes are measured by `cmd/gossipsize` (`make sizes`) from messages that
+were built and serialized, and `make check` fails if the tables below are not
+its current output. The inputs it copies from sources, the assumptions it
+makes (A5 and A6 above) and the illustrative message contents are constants in
+`cmd/gossipsize/sizes.go`, each labelled with which kind it is.
 The message contents are: a mainnet channel of 10,000,000 satoshis with no
 `features`; an update that sets `cltv_expiry_delta`, `htlc_maximum_msat`
 and `fee_proportional_millionths`; and a node announcement with 6 bytes of

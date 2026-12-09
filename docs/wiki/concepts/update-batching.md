@@ -1,7 +1,7 @@
 ---
 title: channel_update_2 batching
 type: concept
-updated: 2026-12-07
+updated: 2026-12-09
 sources: [docs/spec/pq-gossip.md, docs/signatures.md]
 ---
 
@@ -28,4 +28,4 @@ Recommendation in the spec: verifiers implement it from phase one, since it is
 only hashing, and senders use it from phase two. Phase-one senders should not
 batch. Whether it becomes mandatory for verifiers and how gossip queries name a
 batch are open: see [open questions](../open-questions.md). Sizes come from
-[the size script](../implementation/sizes-script.md).
+[the size tool](../implementation/size-tool.md).

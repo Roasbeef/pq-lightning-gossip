@@ -162,3 +162,33 @@ names `1648b34` and dates the last `make check` run. The Lean README's
 description of its own choices, bounds and the seven corrections matches issue
 18 and the spec's tables. Left alone: the spec's own open-questions table has
 no row for issue 18, and ADR-003's acceptance (Q2) has no tracker issue.
+
+## [2026-12-09] change | Size tables come from Go, not a Python script
+
+The size tables in the spec are now printed by `cmd/gossipsize`, which builds
+and serializes each message with the new Go package `pqgossip` (wire
+encodings of the spec's records and five messages, over lnd's `lnwire` and
+`tlv` packages) and measures the PR 1371 column from lnd's own gossip v2
+types. It replaces the Python script `scripts/sizes.py`; `make sizes` and
+`make sizes-check` run the tool, and `make check` is now `fmt-check vet test
+doc-check sizes-check`. Documents updated to match: `README.md`, `AGENTS.md`
+(intro, layout, a Go code section, the rule on pasted sizes), `docs/index.md`,
+`docs/next.md`, `docs/signatures.md`, the prose of the spec's Sizes section,
+`docs/wiki/overview.md`, the Lean README and the comments of `Sizes.lean` and
+`lakefile.toml`. `docs/wiki/implementation/sizes-script.md` was renamed to
+`size-tool.md` and rewritten, every link to it was updated, and
+`wire-encoding.md` was added for the package. No spec table, ADR or size
+changed. Measured by the planner of this change before the Makefile was
+switched: the Go tool's output was byte-identical to that of
+`python3 scripts/sizes.py`, compared with `diff`, which includes the PR 1371
+column. `make lean` was run after the comment edits to `Sizes.lean` and exited 0;
+the model's definitions and theorems were not touched, only prose and
+comments. Earlier log entries, the ADRs and `docs/raw/` still name
+`scripts/sizes.py` as it was when they were written. The script itself is removed in
+the same change. An independent review of the Go code before the commit found
+no error in an encoding. It found that lnd's `tlv` stream does not refuse an
+unknown even type, so the message decoders accepted one; `decodeRecords` now
+refuses it for every message and for the identity record, and
+`TestUnknownTypes` fails when that check is disabled (run once, by the planner).
+It also found seven optional fields the round-trip test never set, which the
+generators now draw.

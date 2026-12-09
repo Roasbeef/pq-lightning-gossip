@@ -21,7 +21,7 @@ verification algorithms, the section on managing state, and the separate
 state management guide (`docs/state.md` at the same commit). Figures marked
 "arithmetic" are computed here from the spec's figures and were not
 produced by code. Figures marked "computed" come from
-`scripts/sizes.py`.
+`cmd/gossipsize`.
 
 ## The facts that matter
 
@@ -88,7 +88,7 @@ a graph of 50,000 channels, a round number chosen for illustration.
 
 All rows count signature bytes only and are arithmetic. Whole-message
 sizes, with keys, records and framing, are in the spec's
-[Sizes](spec/pq-gossip.md#sizes) section, computed by `scripts/sizes.py`.
+[Sizes](spec/pq-gossip.md#sizes) section, computed by `cmd/gossipsize`.
 
 Two design choices are worth making on purpose.
 
