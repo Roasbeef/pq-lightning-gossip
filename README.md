@@ -117,6 +117,7 @@ There is no code to import. The two commands that exist:
 ```sh
 make sizes   # print the size tables the spec quotes
 make check   # check the docs and that the spec's tables match the script
+make lean    # build the Lean model of the message encodings (needs elan)
 ```
 
 ## Formal Verification & Testing
@@ -129,12 +130,22 @@ the spec are exactly the output of `scripts/sizes.py`. The sizes follow
 from the spec's field layouts and the figures cited from the SHRINCS
 specification; they are arithmetic, not measurements of an implementation.
 
+A Lean 4 model in [docs/formal/lean](docs/formal/lean/README.md), built by
+`make lean` (not part of `make check`), machine checks that the five
+messages' encodings round trip, are canonical and injective, and have the
+stated lengths, and that its recomputed size tables agree with the script.
+It also bounds the signature verifications for one `channel_announcement_2`.
+It models encodings only, with no hash, P-521 or SHRINCS, so it proves
+nothing about signatures, node ids or the security of the design. Seven
+decoding rules the spec leaves open are tracked in
+[issue 18](https://github.com/Roasbeef/pq-lightning-gossip/issues/18).
+
 What that does not give you:
 
 - No implementation, no test vectors, and no signing or verification time.
   The SHRINCS specification gives 1,707,229 SHA-256 compressions for an
   average stateless signature; it was not timed here.
-- No security proof or model. The security considerations in the spec are
+- No security proof or model of the design. The security considerations in the spec are
   arguments in prose.
 - The P-521 signature algorithm is not chosen, and MuSig2 on P-521 does not
   exist, so the 133 byte signature and the aggregate funding signature are
@@ -172,8 +183,9 @@ from that page.
 ```text
 README.md        This file.
 AGENTS.md        The rules for the documents and the script.
-Makefile         make check, make sizes.
+Makefile         make check, make sizes, make lean.
 scripts/         doc_check.sh and sizes.py.
+docs/formal/lean The Lean model of the message encodings.
 docs/            Spec, analysis, ADRs, handoff, log, raw pointers and the wiki.
 ```
 
@@ -192,9 +204,10 @@ is the channel state machine and the funding output, and it must define
 ```sh
 make check   # doc links, wiki frontmatter and index, and the spec's size tables
 make sizes   # the size tables
+make lean    # the Lean model, separate from check
 ```
 
-Both need only bash and Python 3.
+`check` and `sizes` need only bash and Python 3; `lean` needs elan.
 
 ## License
 

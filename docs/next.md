@@ -1,6 +1,6 @@
 # Current handoff
 
-Written 2026-12-07 against `main` at `3052ce0`. The two owner rulings of
+Updated 2026-12-08 for the Lean model; written 2026-12-07 against `main` at `3052ce0`. The two owner rulings of
 the same day, the wiki layer and the expanded README are in the commits
 after it, and all of them are pushed. `git status` and
 `git log origin/main..main` are the check; do not assume.
@@ -22,9 +22,39 @@ design's security is proven.
 - [adr/](adr/README.md): ADR-001 (identity leaf, superseded by ADR-003),
   ADR-002 (two-phase signatures and the hashed node id) and ADR-003 (no
   identity leaf), all proposed or superseded.
+- [formal/lean/README.md](formal/lean/README.md): a Lean 4 model (toolchain
+  `leanprover/lean4:v4.36.0`, no Mathlib) of the five messages as encoders
+  and decoders over bytes. Machine checked by `make lean`: for each message
+  a round trip, canonical decoding, injectivity and an encoded-length
+  formula, and the spec's size tables recomputed by encoding concrete
+  messages and compared with `scripts/sizes.py` by `#guard`. It also bounds
+  the signature verifications for one `channel_announcement_2` (P-521 at
+  most 4, SHRINCS at most 4 in phase two). The headline theorems depend only
+  on `propext`, `Classical.choice` and `Quot.sound`. It covers encodings
+  only: no hash, no P-521, no SHRINCS, so nothing about signatures, node ids
+  or `FundingRoot`, and nothing about the design's security. `make lean`
+  took about 15 seconds on a clean build and is not part of `make check`.
 - `scripts/sizes.py`: computes every size table in the spec. `make check`
   runs the link check and confirms the spec's tables are its current
   output. It passed on 2026-12-07 after the rulings were applied.
+
+## Formal model, and what it found
+
+`make lean` builds the model in `docs/formal/lean/` and prints the axioms of
+the headline theorems. The model found no disagreement between the spec's
+size tables and `scripts/sizes.py`. It found places where the spec leaves a
+decoding rule undecided, so the model had to choose. Seven corrections to
+the spec follow from them and are tracked in
+[issue 18](https://github.com/Roasbeef/pq-lightning-gossip/issues/18): the
+length of a scheme `0x01` node signature, an upper bound on scheme `0x02`
+and the SHRINCS half of `0x03`, the scheme byte of a funding signature field
+that is not the expected one, the valid lengths of the P-521 contribution in
+`announcement_signatures_2`, whether a phase-two verifier after the cutover
+still verifies a hybrid's P-521 half, the order of the "ignore" rules and
+verification for scheme `0x01`, and the two PR 1371 points (`disable_flags`
+as one byte, and two encodings of one update when a default is written).
+Each is open until the spec states the rule. The model's choices are listed
+in the README's table.
 
 ## Proposed, for the owner to rule on
 
@@ -99,6 +129,11 @@ pq-sphinx must assign suite identifiers, which `kem_keys` uses.
 - The rewritten pq-lightning-channels design. The three-leaf tree and the
   rule that leaf n signs commitment number n are taken from the owner's
   instruction.
+- The Lean model has no SHA-256, P-521 or SHRINCS, and does not check
+  signatures, node ids, the order of node ids, `FundingRoot`, the batch root
+  fold, the suite lengths of `kem_keys` or UTF-8 of the alias. The
+  verification counts are a transcription of the spec's verifier rules, not
+  of an implementation.
 - No test vectors exist, and none can until the P-521 algorithm and the
   base layer's hashing are fixed.
 - How gossip queries name a `channel_update_batch` is not specified.
@@ -111,6 +146,11 @@ pq-sphinx must assign suite identifiers, which `kem_keys` uses.
 - Signing times were not measured.
 
 ## What to do next
+
+0. Settle the seven decoding rules of [issue 18](https://github.com/Roasbeef/pq-lightning-gossip/issues/18)
+   in the spec, then change the model's matching choice and rerun
+   `make lean`. Exit: the spec states each rule and the model's table in
+   `docs/formal/lean/README.md` agrees with it.
 
 1. Owner rulings on ADR-002 and ADR-003. Exit: each ADR's status says
    accepted or rejected, with a dated note.

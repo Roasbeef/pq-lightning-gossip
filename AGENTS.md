@@ -20,12 +20,13 @@ question in one place.
 README.md             Short entry point for humans.
 AGENTS.md             This file.
 LICENSE               MIT.
-Makefile              make check, make sizes.
+Makefile              make check, make sizes, make lean.
 scripts/
   doc_check.sh        Fails on a broken relative link, a wiki page missing
                       frontmatter, or a wiki or raw file missing from the index.
   sizes.py            Computes every size table the spec quotes.
 docs/
+  formal/lean/        A Lean 4 model of the message encodings. make lean.
   next.md             The handoff.
   log.md              Append-only record of changes and source reads.
   index.md            Catalog of every document in docs/. Read this first.
@@ -130,6 +131,14 @@ TLV types, message types, feature bits and identifiers are placeholders
 until the owner says otherwise. Keep them marked as such.
 
 `make check` passes before anything is called done.
+
+## The Lean model
+
+`docs/formal/lean/` is a Lean 4 model of the message encodings, built by
+`make lean`, which is not part of `make check` and needs elan. A change to a
+message's fields, a size or a decoding rule in the spec changes the model and
+its `#guard` size checks in the same change. The model covers encodings only
+and proves nothing about the security of the design; no page may say more.
 
 ## Log
 
