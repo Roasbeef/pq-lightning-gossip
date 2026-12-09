@@ -1,8 +1,9 @@
 # Current handoff
 
-Updated 2026-12-08 for the Lean model; written 2026-12-07 against `main` at `3052ce0`. The two owner rulings of
-the same day, the wiki layer and the expanded README are in the commits
-after it, and all of them are pushed. `git status` and
+Updated 2026-12-09 by a lint pass over every document, against `main` at
+`1648b34` (the merge of the Lean model, pull request 17). The draft was first
+written 2026-12-07; the two owner rulings of that day, the wiki layer, the
+expanded README and the Lean model are all in `main`. `git status` and
 `git log origin/main..main` are the check; do not assume.
 
 ## Where it is
@@ -36,7 +37,7 @@ design's security is proven.
   took about 15 seconds on a clean build and is not part of `make check`.
 - `scripts/sizes.py`: computes every size table in the spec. `make check`
   runs the link check and confirms the spec's tables are its current
-  output. It passed on 2026-12-07 after the rulings were applied.
+  output. It exited 0 on 2026-12-09 on the tree this lint pass started from.
 
 ## Formal model, and what it found
 

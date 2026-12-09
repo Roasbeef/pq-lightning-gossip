@@ -145,3 +145,20 @@ Seven decoding rules the spec leaves open are recorded in
 `docs/next.md` and tracked in issue 18. Added the `make lean` target to the
 layout and gate lists in `AGENTS.md` and `README.md`, and an entry in
 `docs/index.md`. No spec, ADR or size changed.
+
+## [2026-12-09] lint | Pass after the Lean model merged
+
+Checked every document against the tree after pull request 17. `make check`
+exited 0 before and after. Added Q19 to `docs/wiki/open-questions.md` for
+issue 18, the seven decoding rules the spec leaves open, listing them without
+deciding any; the page had no entry for it, and its count of 18 questions in
+the README is now 19. The overview and `AGENTS.md` said the repository held
+documents and one script, and the overview did not mention the Lean model; both
+now do, and the overview states the model's scope as its README does. The
+README's "no security proof or model of the design" is now "no formal model of
+the design's security", since a model of the encodings exists. `docs/next.md`
+named baseline `3052ce0`, which predates the wiki layer and the model; it now
+names `1648b34` and dates the last `make check` run. The Lean README's
+description of its own choices, bounds and the seven corrections matches issue
+18 and the spec's tables. Left alone: the spec's own open-questions table has
+no row for issue 18, and ADR-003's acceptance (Q2) has no tracker issue.

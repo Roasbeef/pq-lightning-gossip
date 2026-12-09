@@ -2,9 +2,9 @@
 
 pq-lightning-gossip specifies Lightning gossip, and what invoices need from
 it, for channels whose funding output is a tree of scripts with P-521 and
-SHRINCS signatures. It holds documents and one script that computes sizes,
-and no implementation. This file is the rules for both. Read it before
-changing either.
+SHRINCS signatures. It holds documents, one script that computes sizes and a
+Lean model of the message encodings, and no implementation. This file is the
+rules for all of them. Read it before changing any.
 
 ## Start here
 

@@ -1,8 +1,8 @@
 ---
 title: Open questions
 type: questions
-updated: 2026-12-07
-sources: [docs/next.md, docs/spec/pq-gossip.md, docs/signatures.md, docs/adr/002-two-phase-signatures.md, docs/adr/003-no-identity-leaf.md]
+updated: 2026-12-09
+sources: [docs/next.md, docs/spec/pq-gossip.md, docs/signatures.md, docs/adr/002-two-phase-signatures.md, docs/adr/003-no-identity-leaf.md, docs/formal/lean/README.md]
 ---
 
 # Open questions
@@ -164,6 +164,31 @@ Tracked in [#15](https://github.com/Roasbeef/pq-lightning-gossip/issues/15).
 types behind a feature bit or take new ones. Blocks: interoperation with nodes
 that run PR 1371. Discussed in the spec.
 Tracked in [#16](https://github.com/Roasbeef/pq-lightning-gossip/issues/16).
+
+**Q19. Seven decoding rules the spec leaves open.** Writing each message's
+decoder in the [Lean model](../formal/lean/README.md) needed a rule in
+seven places where the draft spec gives none, and the model chose the stricter
+reading each time. None of the seven is decided here. They are: (1) whether a
+signature field under scheme `0x01` whose signature is not 133 bytes is
+invalid, as the announcement already says for `p521_funding_signature`; (2)
+whether the signature under scheme `0x02`, and the SHRINCS half of `0x03`, has
+an upper bound (the signature-scheme table gives 548 to 4,619 bytes stateful or
+5,777 stateless, and today a field of any length, including zero, parses); (3)
+what a receiver does when `p521_funding_signature` carries a scheme byte other
+than `0x01`, or a SHRINCS funding field one other than `0x02`, since the rule
+"a scheme it cannot verify: ignore" and the field definitions read
+differently; (4) whether the P-521 contribution in `announcement_signatures_2`
+is invalid unless it is 66 or 133 bytes, and which of the two a channel
+expects; (5) whether a phase-two verifier after the cutover still verifies the
+P-521 half of a hybrid; (6) whether, for scheme `0x01` in phase two, the
+verifier applies the "ignore" rules before verifying, which would save a
+verification per ignored message; (7) two points carried from PR 1371, that
+`disable_flags` is a `byte` with the default "empty", and that fields with
+defaults are SHOULD-omit so one update has two encodings, which this spec could
+leave alone or tighten by making omission a MUST. Blocks: the spec stating one
+decoding rule per case, and the model's matching choices, which are listed in
+its README. Discussed in [handoff](../next.md), step 0.
+Tracked in [#18](https://github.com/Roasbeef/pq-lightning-gossip/issues/18).
 
 ## Inconsistencies found and resolved
 
