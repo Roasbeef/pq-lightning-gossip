@@ -131,3 +131,17 @@ sizes, what has and has not been checked, a guide to the documents, the
 layout and how the repository fits its siblings. Every number is copied from
 `make sizes` output or from the spec, and `make check` passed. No spec, ADR,
 analysis or size changed.
+
+## [2026-12-08] change | Lean model of the gossip message encodings
+
+Added `docs/formal/lean/`, a Lean 4 project that defines `channel_announcement_2`,
+`announcement_signatures_2`, `channel_update_2`, `node_announcement_2` and
+`channel_update_batch` as structures with an encoder and a decoder, and proves
+for each a round trip, canonical decoding, injectivity and an encoded-length
+formula. Its size tables agree with `scripts/sizes.py`, a bound gives at most
+4 P-521 and 4 SHRINCS verifications per `channel_announcement_2`, and
+`make lean` builds it and prints the axioms. The model covers encodings only.
+Seven decoding rules the spec leaves open are recorded in
+`docs/next.md` and tracked in issue 18. Added the `make lean` target to the
+layout and gate lists in `AGENTS.md` and `README.md`, and an entry in
+`docs/index.md`. No spec, ADR or size changed.

@@ -15,6 +15,10 @@ and the history of changes is in [log.md](log.md).
 - [Draft spec](spec/pq-gossip.md): gossip with agile signatures for channels on a script-tree output, a delta on BOLTs PR 1371.
 - [Signatures for gossip and invoices](signatures.md): the analysis of whether SHRINCS is enough, and the two-phase plan.
 
+## Formal model
+
+- [Lean model of the message encodings](formal/lean/README.md): the five messages as encoders and decoders with machine-checked round trip, canonical encoding, injectivity and length theorems, the size tables recomputed, and a bound on signature verifications. Encodings only, no security claim.
+
 ## Decision records
 
 - [ADR index](adr/README.md): numbering rules and one line per record.

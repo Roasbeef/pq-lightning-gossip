@@ -1,0 +1,7 @@
+name = "gossipmodel"
+defaultTargets = ["GossipModel"]
+
+# The byte-level model of the draft spec's gossip messages, its theorems,
+# and the size tables checked against scripts/sizes.py. No dependencies.
+[[lean_lib]]
+name = "GossipModel"

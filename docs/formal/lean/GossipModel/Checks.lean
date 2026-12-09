@@ -1,0 +1,154 @@
+import GossipModel.Sizes
+import GossipModel.Bounds
+
+/-
+Negative checks: byte strings the spec says a receiver rejects, each next
+to the unmodified string, which decodes. The pair shows the check bites:
+the only difference between the accepted and the rejected string is the
+defect named in the comment. The theorems already imply most of these;
+the checks run the decoder itself on concrete bytes.
+
+Also here: the verification bounds of `Bounds.lean` are reached by
+concrete messages, so they are not loose.
+-/
+
+namespace Gossip.Checks
+
+open Sizes
+
+/-- A message from its type and records, with no checks. -/
+def frame (ty : Nat) (rs : List Rec) : Bytes := be 2 ty ++ encStream rs
+
+/-- Replaces the value of the record of type `t`. -/
+def setRec (t : Nat) (v : Bytes) (rs : List Rec) : List Rec :=
+  rs.map (fun r => if r.1 = t then (t, v) else r)
+
+/-- Inserts a record in type order. -/
+def insRec (r : Rec) (rs : List Rec) : List Rec :=
+  rs.filter (fun x => x.1 < r.1) ++ [r] ++ rs.filter (fun x => r.1 < x.1)
+
+def okCA (rs : List Rec) : Bool := (ChannelAnnouncement2.codec.decode (frame 267 rs)).isSome
+def okCU (rs : List Rec) : Bool := (ChannelUpdate2.codec.decode (frame 271 rs)).isSome
+def okNA (rs : List Rec) : Bool := (NodeAnnouncement2.codec.decode (frame 269 rs)).isSome
+def okAS (rs : List Rec) : Bool := (AnnouncementSignatures2.codec.decode (frame 260 rs)).isSome
+
+/-- A phase-two announcement with both SHRINCS funding signatures. -/
+def ca : List Rec :=
+  ChannelAnnouncement2.toRecs (channelAnnouncement (sigOf .hsf) .agg .sf)
+def cu : List Rec := ChannelUpdate2.toRecs (channelUpdate (.sig (sigOf .p521)))
+def na : List Rec := NodeAnnouncement2.toRecs (nodeAnnouncement (sigOf .p521) kemTwoMlkem)
+def as2 : List Rec :=
+  AnnouncementSignatures2.toRecs (announcementSignatures (sigOf .p521) .agg .none)
+
+-- The unmodified messages decode.
+#guard okCA ca && okCU cu && okNA na && okAS as2
+
+-- Framing. A trailing byte, a missing byte, another message type.
+#guard (ChannelUpdate2.codec.decode (frame 271 cu ++ [0])).isNone
+#guard (ChannelUpdate2.codec.decode (frame 271 cu).dropLast).isNone
+#guard (ChannelUpdate2.codec.decode (frame 269 cu)).isNone
+
+-- Stream. A complete trailing record of an unknown odd type (the model
+-- rejects it; BOLT 1 would skip it), two records swapped, a duplicate.
+#guard !okCU (cu ++ [(1001, [])])
+#guard !okCU (cu.reverse)
+#guard !okCU (cu ++ cu.getLast?.toList)
+
+-- BigSize must be minimal: a 9-byte length written as 0xfd 0x00 0x09.
+#guard (ChannelUpdate2.codec.decode
+    (be 2 271 ++ [2, 9] ++ zeros 9 ++ encStream (cu.drop 1))).isSome
+#guard (ChannelUpdate2.codec.decode
+    (be 2 271 ++ [2, 0xfd, 0, 9] ++ zeros 9 ++ encStream (cu.drop 1))).isNone
+
+-- A truncated integer must be minimal: a leading zero byte is rejected.
+#guard !okCU (setRec 14 (0 :: ((Codec.tu 8).enc ⟨9900000000, by decide⟩)) cu)
+#guard !okCU (setRec 14 (zeros 9) cu)
+
+-- `channel_update_2`: exactly one of `signature` and `batch_proof`.
+#guard !okCU (insRec (242, be 2 0) cu)
+#guard !okCU (cu.filter (fun r => r.1 != 240))
+#guard okCU (insRec (242, be 2 0) (cu.filter (fun r => r.1 != 240)))
+-- A batch path whose length is not a multiple of 32.
+#guard !okCU (insRec (242, be 2 0 ++ zeros 31) (cu.filter (fun r => r.1 != 240)))
+
+-- Signature field lengths. Scheme 0x01 holds exactly 133 bytes; a hybrid's
+-- SHRINCS half is at least 548 bytes; scheme 0x02 has no length check; an
+-- unknown scheme decodes, so that the receiver can ignore the message.
+#guard !okCU (setRec 240 (1 :: zeros 132) cu)
+#guard !okCU (setRec 240 (1 :: zeros 134) cu)
+#guard !okCU (setRec 240 (3 :: zeros (133 + 547)) cu)
+#guard okCU (setRec 240 (3 :: zeros (133 + 548)) cu)
+#guard okCU (setRec 240 [2] cu)
+#guard okCU (setRec 240 (7 :: zeros 5) cu)
+#guard !okCU (setRec 240 [] cu)
+
+-- `channel_announcement_2`. `merkle_root_hash` present; one SHRINCS funding
+-- signature without the other; a P-521 funding signature of neither 133 nor
+-- 266 bytes, or under another scheme byte; funding keys of the wrong length.
+#guard !okCA (insRec (16, zeros 32) ca)
+#guard !okCA (ca.filter (fun r => r.1 != 248))
+#guard !okCA (ca.filter (fun r => r.1 != 246))
+#guard okCA (ca.filter (fun r => r.1 != 246 && r.1 != 248))
+#guard !okCA (setRec 244 (1 :: zeros 200) ca)
+#guard okCA (setRec 244 (1 :: zeros 266) ca)
+#guard !okCA (setRec 244 (2 :: zeros 133) ca)
+#guard !okCA (setRec 246 (1 :: zeros 789) ca)
+#guard !okCA (setRec 12 (zeros 114) ca)
+#guard !okCA (ca.filter (fun r => r.1 != 6))
+
+-- Identity record: `shrincs_key` missing, a short key, an unknown even
+-- type; an unknown odd type is kept, and the record decodes to the bytes
+-- it was received as.
+def idRecs : List Rec := [(0, zeros 67), (2, zeros 48)]
+#guard okCA (setRec 8 (encStream idRecs) ca)
+#guard !okCA (setRec 8 (encStream [(0, zeros 67)]) ca)
+#guard !okCA (setRec 8 (encStream [(0, zeros 67), (2, zeros 47)]) ca)
+#guard !okCA (setRec 8 (encStream (idRecs ++ [(6, [])])) ca)
+#guard okCA (setRec 8 (encStream [(0, zeros 67), (1, [9]), (2, zeros 48)]) ca)
+#guard (identityRecord.dec (encStream [(0, zeros 67), (1, [9]), (2, zeros 48)])).map
+    (fun r => r.val) = some [(0, zeros 67), (1, [9]), (2, zeros 48)]
+
+-- `kem_keys`: entries out of order, or sharing a usage bit within a suite;
+-- a partial entry at the end.
+def kemBytes (ks : List KemKey) : Bytes := (ks.map kemKeyP.enc).flatten
+#guard okNA (setRec 6 (kemBytes [kemEntry 1 1 1184, kemEntry 1 2 1184]) na)
+#guard !okNA (setRec 6 (kemBytes [kemEntry 1 2 1184, kemEntry 1 1 1184]) na)
+#guard !okNA (setRec 6 (kemBytes [kemEntry 1 1 1184, kemEntry 1 3 1184]) na)
+#guard !okNA (setRec 6 (kemBytes [kemEntry 1 1 1184] ++ [0, 2]) na)
+
+-- `node_announcement_2`: an alias over 32 bytes; an IPv4 list that is not
+-- a multiple of 6 bytes; `features` missing.
+#guard okNA (setRec 3 (zeros 32) na)
+#guard !okNA (setRec 3 (zeros 33) na)
+#guard !okNA (setRec 5 (zeros 7) na)
+#guard !okNA (na.filter (fun r => r.1 != 0))
+
+-- `announcement_signatures_2`: the P-521 contribution is 66 or 133 bytes.
+#guard okAS (setRec 8 (1 :: zeros 133) as2)
+#guard !okAS (setRec 8 (1 :: zeros 100) as2)
+
+-- BOLT 1's limit: a node announcement whose features make it longer than
+-- 65,535 bytes has an encoding, and the decoder refuses it.
+def bigNA : NodeAnnouncement2 :=
+  { nodeAnnouncement (sigOf .p521) kemOneMlkem with features := zeros 65000 }
+#guard (NodeAnnouncement2.codec.encode bigNA).length > maxMessage
+#guard (NodeAnnouncement2.codec.decode (NodeAnnouncement2.codec.encode bigNA)).isNone
+
+-- The verification bounds are reached. Phase two before the cutover: two
+-- hybrid node signatures, separate P-521 funding signatures and both
+-- SHRINCS funding signatures.
+def worst : ChannelAnnouncement2 := channelAnnouncement (sigOf .hsl) .sep .sl
+#guard (channelAnnouncementCost .twoBefore worst).p521 = 4
+#guard (channelAnnouncementCost .twoBefore worst).shrincs = 4
+#guard (channelAnnouncementCost .one worst).p521 = 4
+#guard (channelAnnouncementCost .twoAfter worst).p521 = 2
+#guard (channelAnnouncementCost .twoAfter worst).shrincs = 4
+#guard (ChannelAnnouncement2.codec.decode (ChannelAnnouncement2.codec.encode worst)).isSome
+
+-- The same announcement with a chain hash: every signature at the largest
+-- size the spec names (stateless SHRINCS), creator-made identity records
+-- and no features. Features and odd identity-record types are unbounded,
+-- so this is not a bound on what a peer can send; BOLT 1's limit is.
+#guard len ChannelAnnouncement2.codec { worst with chainHash := some (vz 32) } = 24228
+
+end Gossip.Checks

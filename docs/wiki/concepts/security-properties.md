@@ -7,7 +7,10 @@ sources: [docs/spec/pq-gossip.md, docs/signatures.md, docs/adr/002-two-phase-sig
 
 # Security properties
 
-Nothing is proven and nothing is implemented. The spec has had one internal
+Nothing about the design's security is proven and nothing is implemented. The
+only machine-checked work is the Lean model of the message encodings in
+[formal/lean](../../formal/lean/README.md), which covers encodings and not
+signatures. The spec has had one internal
 adversarial read (`docs/log.md`) and no more. Everything below is argued in
 prose in the cited documents.
 
