@@ -119,7 +119,7 @@ make sizes   # print the size tables the spec quotes
 make check   # check the docs and that the spec's tables match the script
 ```
 
-## What's been checked, and what hasn't
+## Formal Verification & Testing
 
 `make check` was run on this tree and passed (`doc-check: ok`,
 `sizes-check: ok`). It checks that every relative link resolves, that every
