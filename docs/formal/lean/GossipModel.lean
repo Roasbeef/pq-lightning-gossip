@@ -5,3 +5,6 @@ import GossipModel.Fields
 import GossipModel.Schema
 import GossipModel.Messages
 import GossipModel.Sizes
+import GossipModel.Theorems
+import GossipModel.Bounds
+import GossipModel.Checks
