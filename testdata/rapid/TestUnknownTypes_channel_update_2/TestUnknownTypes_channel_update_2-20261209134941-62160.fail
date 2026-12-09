@@ -1,0 +1,67 @@
+# 2026/12/09 13:49:41.489689 [TestUnknownTypes/channel_update_2] [rapid] draw chainHash: false
+# 2026/12/09 13:49:41.489786 [TestUnknownTypes/channel_update_2] [rapid] draw disabled: false
+# 2026/12/09 13:49:41.489791 [TestUnknownTypes/channel_update_2] [rapid] draw height: 0x0
+# 2026/12/09 13:49:41.489792 [TestUnknownTypes/channel_update_2] [rapid] draw cltv: false
+# 2026/12/09 13:49:41.489894 [TestUnknownTypes/channel_update_2] [rapid] draw htlcMin: false
+# 2026/12/09 13:49:41.489896 [TestUnknownTypes/channel_update_2] [rapid] draw htlcMax: false
+# 2026/12/09 13:49:41.489896 [TestUnknownTypes/channel_update_2] [rapid] draw feeBase: false
+# 2026/12/09 13:49:41.489896 [TestUnknownTypes/channel_update_2] [rapid] draw feeRate: false
+# 2026/12/09 13:49:41.489896 [TestUnknownTypes/channel_update_2] [rapid] draw inBase: false
+# 2026/12/09 13:49:41.489898 [TestUnknownTypes/channel_update_2] [rapid] draw inRate: false
+# 2026/12/09 13:49:41.489898 [TestUnknownTypes/channel_update_2] [rapid] draw sig: false
+# 2026/12/09 13:49:41.489899 [TestUnknownTypes/channel_update_2] [rapid] draw proof: false
+# 2026/12/09 13:49:41.489899 [TestUnknownTypes/channel_update_2] [rapid] draw extraSigned: false
+# 2026/12/09 13:49:41.489902 [TestUnknownTypes/channel_update_2] [rapid] draw dir: 0x0
+# 2026/12/09 13:49:41.489906 [TestUnknownTypes/channel_update_2] [rapid] draw scid: []byte{0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0}
+# 2026/12/09 13:49:41.490236 [TestUnknownTypes/channel_update_2] 
+# 	Error Trace:	/Users/roasbeef/gocode/src/github.com/roasbeef/pq-lightning-gossip-go-sizes/messages_test.go:517
+# 	            				/Users/roasbeef/gocode/pkg/mod/pgregory.net/rapid@v1.2.0/engine.go:371
+# 	            				/Users/roasbeef/gocode/pkg/mod/pgregory.net/rapid@v1.2.0/engine.go:380
+# 	            				/Users/roasbeef/gocode/pkg/mod/pgregory.net/rapid@v1.2.0/engine.go:205
+# 	            				/Users/roasbeef/gocode/pkg/mod/pgregory.net/rapid@v1.2.0/engine.go:120
+# 	            				/Users/roasbeef/gocode/src/github.com/roasbeef/pq-lightning-gossip-go-sizes/messages_test.go:492
+# 	Error:      	Expected error with "pqgossip: malformed record" in chain but got nil.
+# 	Test:       	TestUnknownTypes/channel_update_2
+# 
+v0.4.8#9045175465705184136
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0

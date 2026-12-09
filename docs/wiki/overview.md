@@ -2,16 +2,18 @@
 title: Overview
 type: overview
 updated: 2026-12-09
-sources: [README.md, docs/next.md, docs/formal/lean/README.md, docs/signatures.md, docs/spec/pq-gossip.md, docs/adr/README.md]
+sources: [README.md, doc.go, cmd/gossipsize/main.go, docs/next.md, docs/formal/lean/README.md, docs/signatures.md, docs/spec/pq-gossip.md, docs/adr/README.md]
 ---
 
 # Overview
 
 This repository specifies Lightning gossip, and what invoices need from it,
 for channels whose funding output is a tree of scripts with P-521 and SHRINCS
-signatures. It holds documents, one script that computes sizes and a Lean model of
-the message encodings. There is no implementation, the spec is draft 0, and nothing about its security is
-proven.
+signatures. It holds documents, a Go package with the wire encodings of the
+spec's messages ([the wire encoding](implementation/wire-encoding.md)), a size
+tool, and a Lean model of the message encodings. There is an encoding but no
+implementation of the protocol (no signing, no verification, no gossip logic),
+the spec is draft 0, and nothing about its security is proven.
 
 Gossip version 2 ([BOLTs PR 1371](sources/bolts-pr-1371.md)) assumes
 secp256k1, a taproot output key and MuSig2, and none of the three exists on
@@ -50,11 +52,11 @@ handoff, [docs/next.md](../next.md), lists what to do next.
 A [Lean 4 model](../formal/lean/README.md), built by `make lean`, machine
 checks that each message's encoding round trips, is canonical and injective,
 and has the stated length, and that its recomputed size tables agree with the
-script. It covers encodings only, with no hash, P-521 or SHRINCS, and it found
+numbers `cmd/gossipsize` prints. It covers encodings only, with no hash, P-521 or SHRINCS, and it found
 seven decoding rules the spec leaves open, listed in
 [open questions](open-questions.md).
 
-Sizes are computed by [scripts/sizes.py](implementation/sizes-script.md), and
+Sizes are measured from serialized messages by [cmd/gossipsize](implementation/size-tool.md), and
 `make check` fails if the tables in the spec are stale. The facts the spec
 needs from the base layer are listed as [assumptions](concepts/base-layer-assumptions.md).
 

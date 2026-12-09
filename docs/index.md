@@ -41,7 +41,8 @@ and the history of changes is in [log.md](log.md).
 
 ## Implementation
 
-- [The size script](wiki/implementation/sizes-script.md): `scripts/sizes.py`, its inputs, and the check that keeps the spec's tables current.
+- [The size tool](wiki/implementation/size-tool.md): `cmd/gossipsize`, its inputs, and the check that keeps the spec's tables current.
+- [The wire encoding](wiki/implementation/wire-encoding.md): package `pqgossip`, the records and messages it encodes, and what `Decode` checks.
 - [The document check](wiki/implementation/doc-check.md): `scripts/doc_check.sh` and what `make check` enforces on the docs.
 
 ## Sources

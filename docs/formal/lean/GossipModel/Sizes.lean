@@ -4,20 +4,23 @@ import GossipModel.Messages
 The spec's size tables, computed by encoding concrete messages with the
 model's encoders and measuring the bytes.
 
-Each message below has the illustrative contents `scripts/sizes.py` uses:
+Each message below has the illustrative contents `cmd/gossipsize` uses:
 a channel of 10,000,000 satoshis with no features, an update that sets
 `cltv_expiry_delta` to 144, `htlc_maximum_msat` to 9,900,000,000 and
 `fee_proportional_millionths` to 500, and a node announcement with 6 bytes
 of features, a color, a 16-byte alias, one IPv4 address and its KEM keys.
 Keys and signatures are zero bytes of the assumed lengths, which changes
 no length. The `#guard` lines compare the results with the numbers
-`python3 scripts/sizes.py` printed on 2026-12-08, copied from its output,
-so the build fails if the model and the script disagree. Each concrete
+earlier Python script `scripts/sizes.py` printed on 2026-12-08, copied from
+its output. `cmd/gossipsize` replaced that script on 2026-12-09 and printed
+byte-identical output to it on one run, so the numbers are the ones the tool
+prints. The build fails if the model and those numbers disagree. Each concrete
 message is also decoded again, so the decoder runs on every message the
 tables measure.
 
 The PR 1371 column has no message of this model behind it. It is computed
-with the same TLV encoder from PR 1371's value lengths, as the script does.
+with the same TLV encoder from PR 1371's value lengths. `cmd/gossipsize` measures that column from
+lnd's own `lnwire` types instead.
 -/
 
 namespace Gossip.Sizes
@@ -28,15 +31,15 @@ def zeros (n : Nat) : Bytes := List.replicate n 0
 /-- A fixed-length value of zero bytes. -/
 def vz (n : Nat) : Vec n := ⟨zeros n, by simp [zeros]⟩
 
-/-! ## Inputs, as the script states them -/
+/-! ## Inputs, as `cmd/gossipsize` states them -/
 
 /-- A stateful SHRINCS signature from a leaf at depth `d` of a balanced
-tree: the formula `scripts/sizes.py` takes from `shrincs_sign` at the
+tree: the formula `cmd/gossipsize` takes from `shrincs_sign` at the
 SHRINCS commit the spec cites. -/
 def shrincsStateful (d : Nat) : Nat :=
   1 + 16 + (min d 64 + 7) / 8 + 2 + 512 + 16 * d
 
--- The script asserts that depths 1 and 255 give SHRINCS_SF_SIGNATURE_SIZE_MIN
+-- The size tool asserts that depths 1 and 255 give SHRINCS_SF_SIGNATURE_SIZE_MIN
 -- and SHRINCS_SF_SIGNATURE_SIZE_MAX.
 #guard shrincsStateful 1 = 548
 #guard shrincsStateful 255 = 4619
@@ -151,7 +154,7 @@ def kemEntry (suite usage len : Nat) (hs : suite < 256 ^ 2 := by decide)
     (hu : usage < 256 ^ 1 := by decide) (hl : len < 65536 := by decide) : KemKey :=
   (⟨suite, hs⟩, ⟨usage, hu⟩, ⟨zeros len, by simp [zeros]; exact hl⟩)
 
-/-- The three KEM cases of the script. Suite numbers are placeholders,
+/-- The three KEM cases of the size tool. Suite numbers are placeholders,
 since none is assigned; they do not change a length. One key serves both
 uses (usage bits 0 and 1); two keys of one suite take one bit each. -/
 def kemOneMlkem : { ks : List KemKey // kemOk ks = true } :=
@@ -231,7 +234,7 @@ def messageTable : List (List Nat) :=
    [100, 170, 828, 5816, 961, 5949], [148, 1497, 2155, 7143, 2288, 7276],
    [148, 2686, 3344, 8332, 3477, 8465], [148, 1564, 2222, 7210, 2355, 7343]]
 
-/-- The largest message of the table, as the script computes it: over the
+/-- The largest message of the table, as the size tool computes it: over the
 announcement and node announcement rows. -/
 def largest : Nat :=
   ((modes.map caLen) ++ (modes.map (naLen kemOneMlkem)) ++ (modes.map (naLen kemTwoMlkem)) ++
@@ -273,7 +276,7 @@ def optionsTable : List (List Nat) :=
    [136, 2519, 1076], [11835, 14218, 6925], [11564, 13681, 6656]]
 
 /-- Rounds `a / b` to the nearest integer, a half to the even neighbour,
-as Python's `round` and `format` do. The script rounds floats; for these
+as Python's `round` and `format` do, which the earlier script used. It rounded floats; for these
 quotients, whose fractional parts are multiples of 1/1000 at worst, the
 float result rounds the same way. -/
 def roundDiv (a b : Nat) : Nat :=
@@ -309,7 +312,7 @@ def batchingTable : List (List Nat) :=
   [[170, 254, 188, 264, 360], [828, 912, 253, 271, 361], [5816, 5900, 752, 321, 366],
    [961, 1045, 267, 272, 361], [5949, 6033, 766, 322, 366]]
 -- One entry is an exact half: the stateless hybrid at n = 10 is 765.5,
--- which Python rounds to 766.
+-- which the earlier Python script rounded to 766.
 #guard roundDiv (len ChannelUpdate2.codec (batchedUpdate 10) * 10 +
   len ChannelUpdateBatch.codec (updateBatch (sigOf .hsl))) 10 = 766
 #guard 2 * ((len ChannelUpdate2.codec (batchedUpdate 10) * 10 +

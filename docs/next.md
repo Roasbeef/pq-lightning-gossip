@@ -9,8 +9,11 @@ expanded README and the Lean model are all in `main`. `git status` and
 ## Where it is
 
 The repository holds an analysis, a draft spec and three decision records
-(ADR-001 is superseded). There is no implementation and nothing about the
-design's security is proven.
+(ADR-001 is superseded), a Go package, `pqgossip`, with the wire encodings of
+the spec's messages, a size tool, `cmd/gossipsize`, and a Lean model. There is
+an encoding but no implementation of the protocol (no signing, no verification,
+no gossip logic), and nothing about the design's security is proven. See
+[the wire encoding](wiki/implementation/wire-encoding.md).
 
 - [signatures.md](signatures.md): which signature scheme gossip and
   invoices should use (SHRINCS, with P-521 first), corrected after a full
@@ -28,22 +31,27 @@ design's security is proven.
   and decoders over bytes. Machine checked by `make lean`: for each message
   a round trip, canonical decoding, injectivity and an encoded-length
   formula, and the spec's size tables recomputed by encoding concrete
-  messages and compared with `scripts/sizes.py` by `#guard`. It also bounds
+  messages and compared by `#guard` with the numbers `cmd/gossipsize` prints. It also bounds
   the signature verifications for one `channel_announcement_2` (P-521 at
   most 4, SHRINCS at most 4 in phase two). The headline theorems depend only
   on `propext`, `Classical.choice` and `Quot.sound`. It covers encodings
   only: no hash, no P-521, no SHRINCS, so nothing about signatures, node ids
   or `FundingRoot`, and nothing about the design's security. `make lean`
   took about 15 seconds on a clean build and is not part of `make check`.
-- `scripts/sizes.py`: computes every size table in the spec. `make check`
-  runs the link check and confirms the spec's tables are its current
-  output. It exited 0 on 2026-12-09 on the tree this lint pass started from.
+- [`cmd/gossipsize`](wiki/implementation/size-tool.md): prints every size
+  table in the spec, each size the length of a message that was built and
+  serialized, and the PR 1371 column from lnd's own `lnwire` types. It replaced
+  the Python script `scripts/sizes.py` on 2026-12-09; the output of the two was
+  byte-identical on one run, so no number in the spec changed. `make check`
+  runs the Go format, vet and test gates, the link check, and confirms the
+  spec's tables are the tool's current output.
 
 ## Formal model, and what it found
 
 `make lean` builds the model in `docs/formal/lean/` and prints the axioms of
 the headline theorems. The model found no disagreement between the spec's
-size tables and `scripts/sizes.py`. It found places where the spec leaves a
+size tables and the numbers `cmd/gossipsize` prints (checked against the
+earlier Python script when the model was written). It found places where the spec leaves a
 decoding rule undecided, so the model had to choose. Seven corrections to
 the spec follow from them and are tracked in
 [issue 18](https://github.com/Roasbeef/pq-lightning-gossip/issues/18): the
