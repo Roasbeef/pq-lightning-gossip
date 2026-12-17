@@ -8,9 +8,11 @@ sources: [docs/spec/pq-gossip.md, docs/signatures.md, docs/adr/002-two-phase-sig
 # Phases and the P-521 cutover
 
 The owner's direction is that gossip signs with P-521 only at first and adds
-SHRINCS later. A node in phase one implements the spec with scheme `0x01` and
-signals `option_gossip_pq` (feature bits 80 and 81, placeholders). A node in
-phase two also implements SHRINCS and signals `option_gossip_pq_sigs` (82 and
+SHRINCS later, for node signatures. A node in phase one implements the spec
+with scheme `0x01` for node signatures, verifies the SHRINCS funding
+signatures of channel announcements (scheme `0x02` in every phase, ADR-004),
+and signals `option_gossip_pq` (feature bits 80 and 81, placeholders). A node in
+phase two also signs and verifies node signatures with SHRINCS and signals `option_gossip_pq_sigs` (82 and
 83, placeholders). The P-521 cutover is a later rule after which phase-two
 verifiers stop accepting scheme `0x01` from anyone. Its timing is not decided.
 

@@ -47,10 +47,14 @@ height in the message rather than from a counter on disk:
 where `kind` is 0 for a `channel_update_batch` and 1 for a
 `node_announcement_2`. Two different messages from the same leaf would need
 two different messages of the same kind at the same height, which a rule
-can forbid and a verifier can detect. A restored node needs no counter: it
-reads the chain height and signs at the next block. The one hazard left is
-a node that signed at height h, lost the signature, and wants to sign
-different content at h; the rule is to wait for h + 1.
+can forbid and a verifier can detect. A restored node can read the chain
+height and sign at the next block, with two hazards left. A node that signed
+at height h, lost the signature, and wants to sign different content at h
+must wait for h + 1. And a reorganization can bring the tip back below a
+height the node already signed at, so a node must keep a margin of blocks
+or remember the highest height it signed at, which is a small counter after
+all. Both hazards disappear only if re-signing the same content reproduces
+the same bytes, which needs a deterministic randomizer (below).
 
 **The identity key need not sign gossip at all.** It can sign a short-lived
 key that does, as a certificate. This is how the stateful hash-based schemes
@@ -74,7 +78,10 @@ each message under `gossip_key`.
 e and reissue j uses leaf `e * R + j` of the identity key, for a small fixed
 R. Its index is in the signed content, so as with gossip messages the
 counter is the chain: a restored node computes e from the height and uses
-the next j. A depth-8 identity tree has 256 leaves; with R = 1 and 2,016
+the next j, which it can know only if j is stored, or if re-signing an
+identical certificate reproduces the same bytes; e itself counts from an
+epoch of the node's own creation, kept with the seed. A depth-8 identity
+tree has 256 leaves; with R = 1 and 2,016
 blocks an epoch that is 516,096 blocks, about ten years at ten minutes a
 block (arithmetic). Its signatures are 660 bytes each (depth table), made
 once an epoch. A reissue, after a lost or leaked gossip key, uses the next
@@ -89,16 +96,21 @@ generation at depth 12 is about a sixteenth of depth 16's 34,502,142
 compressions, about 2.2 million, once per epoch, and caching the whole tree
 for fast signing is 2^13 nodes of 16 bytes, 128 KiB (arithmetic).
 
-**The leaf is never stored.** Both levels take their leaf from content the
-message already carries: the epoch for the certificate, the block height
-for a gossip message. A node's state for signing is the chain height and
-its seed.
+**The leaf is mostly not stored.** Both levels take their leaf from content
+the message already carries: the epoch for the certificate, the block height
+for a gossip message. What a node still has to keep is small: the epoch of
+its creation, the reissue count within an epoch, and a high-water height
+against reorganizations. Signatures with no slot in this scheme, the node
+signatures of `channel_announcement_2` (which outlive an epoch), an
+unbatched `channel_update_2` for an unannounced channel, and invoice
+signatures, still need the identity key, statefully with a counter or on the
+stateless path.
 
 ### What the certificate gives beyond small signatures
 
 | Property | One identity key (today) | Epoch certificate |
 |---|---|---|
-| Counter that must never roll back | The identity key's, for the node's life | None: leaves come from the epoch and the block height |
+| Counter that must never roll back | The identity key's, for the node's life | For batches and node announcements, none beyond a reorg margin, given a deterministic randomizer; the reissue count, the creation epoch and the identity key's other signatures are not covered |
 | What a reused leaf compromises | The node id, permanently | One epoch's gossip key, until a reissue or the next epoch |
 | Node signature, stateful | 789 bytes, depth 16 | 725 bytes, depth 12, plus a 660-byte certificate signature once an epoch |
 | KEM key rotation | By a new `node_announcement_2` | Per epoch, bound to the node id by the certificate |
@@ -135,7 +147,7 @@ message to the certificate:
   certificate, and the certificate names a P-521 gossip key. Gossip
   messages carry 133-byte P-521 signatures. The node's state for SHRINCS is
   one signature an epoch at a leaf fixed by the epoch, which is the least
-  demanding stateful use there is. An attacker who can compute P-521
+  demanding stateful use in this design. An attacker who can compute P-521
   discrete logarithms can forge one epoch of one node's gossip per key they
   break, not the node's identity, and the next certificate ends it. ADR-004
   already requires a phase-one verifier to verify SHRINCS for funding
@@ -176,10 +188,12 @@ thing for the owner to weigh.
 The question that led to this note was whether the funding keys, too, need
 a delegation scheme to avoid being exposed. After ADR-004 they do not. The P-521 funding
 keys are never published by gossip. The SHRINCS funding keys are published,
-which is harmless for a hash-based key, and each signs once per
-announcement from a leaf reserved for announcements, whose index is the
-number of times that key has been announced. That number is part of channel
-state the node already keeps. A delegation leaf in the funding tree (an
+which is argued, not proven, to be harmless for a hash-based key, and each
+signs once per announcement from a leaf reserved for announcements, whose
+index is the number of times that key has been announced. That number is
+channel state the node already keeps, and like any stored state it can roll
+back with a restore, which is why the spec has a node that cannot tell which
+leaves are used sign statelessly. A delegation leaf in the funding tree (an
 unspendable leaf committing to an announcement-only key) would separate the
 announcement signer from the spending keys, but it is the identity leaf the
 owner ruled out in ADR-003, and ADR-004 gets the same separation for the
@@ -189,8 +203,9 @@ P-521 keys without changing the tree.
 
 A variant needs no certificate signature at all: the identity record commits
 to the Merkle root of every future epoch's gossip key and KEM keys, derived
-from the seed at node creation, and a certificate is a Merkle path of about
-ten hashes (320 bytes) instead of a 660-byte signature (arithmetic). It
+from the seed at node creation, and a certificate is a Merkle path instead
+of a signature: for the 256 epochs of a depth-8 identity tree, eight hashes
+(256 bytes) against a 660-byte signature (arithmetic). It
 removes even the identity key's per-epoch signature, but fixes every epoch's
 keys and parameters at creation, generates all epoch trees up front, and
 cannot reissue a leaked key. The signed certificate keeps those options for

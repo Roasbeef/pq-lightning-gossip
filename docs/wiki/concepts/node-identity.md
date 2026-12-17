@@ -27,7 +27,9 @@ This is argued in the spec, not proven.
 
 The cost is that a verifier needs the record to check any signature, so it
 travels in `channel_announcement_2`, `node_announcement_2` and invoices, and
-phase one already needs SHRINCS key generation, though not signing. The
+phase one already needs SHRINCS key generation, and, since ADR-004, one
+SHRINCS funding signature per announced channel, though not signing with the
+node key. The
 spec argues that is not a new dependency, since every output of the new type
 needs a SHRINCS spending path. The record also cannot change: a different
 record is a different node id, and the spec lists key rotation as an

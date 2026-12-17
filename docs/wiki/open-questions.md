@@ -104,8 +104,9 @@ Tracked in [#10](https://github.com/Roasbeef/pq-lightning-gossip/issues/10).
 **Q9. Send pq-lightning-channels the funding-tree requirement.** It must
 define the PQC leaf's script and leaf version as a function of the two SHRINCS
 funding keys, and the tree's shape (the ECC leaf one level below the root,
-the PQC and combined leaves under the other child), and reserve announcement
-leaves in each SHRINCS funding key (Q10). Its rewritten
+the PQC and combined leaves under the other child), reserve announcement
+leaves in each SHRINCS funding key (Q10), and use fresh P-521 funding keys
+for an output after a spend through the ECC leaf has published `P_agg`. Its rewritten
 design was not read; the three-leaf tree and the rule that leaf n of the
 funding key signs commitment number n come from the owner's instruction. Blocks:
 the root check. Discussed in the handoff, step 3.
@@ -186,27 +187,24 @@ types behind a feature bit or take new ones. Blocks: interoperation with nodes
 that run PR 1371. Discussed in the spec.
 Tracked in [#16](https://github.com/Roasbeef/pq-lightning-gossip/issues/16).
 
-**Q19. Seven decoding rules the spec leaves open.** Writing each message's
+**Q19. Five decoding rules the spec leaves open.** Writing each message's
 decoder in the [Lean model](../formal/lean/README.md) needed a rule in
-seven places where the draft spec gives none, and the model chose the stricter
-reading each time. None of the seven is decided here. They are: (1) whether a
-signature field under scheme `0x01` whose signature is not 133 bytes is
-invalid, as the announcement already says for `p521_funding_signature`; (2)
-whether the signature under scheme `0x02`, and the SHRINCS half of `0x03`, has
-an upper bound (the signature-scheme table gives 548 to 4,619 bytes stateful or
-5,777 stateless, and today a field of any length, including zero, parses); (3)
-what a receiver does when `p521_funding_signature` carries a scheme byte other
-than `0x01`, or a SHRINCS funding field one other than `0x02`, since the rule
-"a scheme it cannot verify: ignore" and the field definitions read
-differently; (4) whether the P-521 contribution in `announcement_signatures_2`
-is invalid unless it is 66 or 133 bytes, and which of the two a channel
-expects; (5) whether a phase-two verifier after the cutover still verifies the
-P-521 half of a hybrid; (6) whether, for scheme `0x01` in phase two, the
-verifier applies the "ignore" rules before verifying, which would save a
-verification per ignored message; (7) two points carried from PR 1371, that
-`disable_flags` is a `byte` with the default "empty", and that fields with
-defaults are SHOULD-omit so one update has two encodings, which this spec could
-leave alone or tighten by making omission a MUST. Blocks: the spec stating one
+seven places where the draft spec gave none, and the model chose the stricter
+reading each time. Two are now settled by ADR-004's text: the spec says a
+funding signature field under a scheme other than `0x02` is invalid, and
+the P-521 contribution to `announcement_signatures_2` no longer exists. The
+five left are: (1) whether a node signature under scheme `0x01` whose
+signature is not 133 bytes is invalid; (2) whether the signature under
+scheme `0x02`, and the SHRINCS half of `0x03`, has an upper bound (the
+signature-scheme table gives 548 to 4,619 bytes stateful or 5,777 stateless,
+and today a field of any length, including zero, parses); (3) whether a
+phase-two verifier after the cutover still verifies the P-521 half of a
+hybrid; (4) whether, for scheme `0x01` in phase two, the verifier applies the
+"ignore" rules before verifying, which would save a verification per ignored
+message; (5) two points carried from PR 1371, that `disable_flags` is a
+`byte` with the default "empty", and that fields with defaults are
+SHOULD-omit so one update has two encodings, which this spec could leave
+alone or tighten by making omission a MUST. Blocks: the spec stating one
 decoding rule per case, and the model's matching choices, which are listed in
 its README. Discussed in [handoff](../next.md), step 0.
 Tracked in [#18](https://github.com/Roasbeef/pq-lightning-gossip/issues/18).

@@ -236,3 +236,28 @@ ML-DSA and a Delving post on zero-knowledge announcements are recalled, not
 re-read, and say so where used. Whether SHRINCS permits a deterministic
 randomizer was not checked. A concept page, `gossip-key-delegation.md`,
 summarizes it.
+
+## [2026-12-17] lint | Review of the ADR-004 change
+
+One independent review pass over the change above found no error in the
+proof of ownership or in the agreement of spec, Go, Lean and size tables,
+and found these, each checked against the text and fixed. The funding
+signer rules allowed a second signature of the same announcement from one
+leaf, which is safe only with a deterministic randomizer, not assumed: the
+spec now forbids two signatures from one leaf, requires recording a leaf as
+used before releasing a signature, and requires the stateless path when a
+node cannot tell which leaves are used. A changed signed range (a
+reorganization that changes `short_channel_id`, or a `0x03` re-sign) is now
+a new announcement. The hiding claim now states that it needs fresh P-521
+funding keys after a spend through the ECC leaf, a requirement added for
+pq-lightning-channels, and the binding claim names the collision resistance
+it rests on. `announcement_signatures_2` gained the receiver rule for a
+missing or wrong-scheme funding signature that Go and Lean already enforce.
+`docs/delegation.md` overstated "no counter": it now names the reissue
+count, the creation epoch, a reorganization margin, the dependence on a
+deterministic randomizer, and the signatures the epoch key cannot make, and
+its pre-committed path is eight hashes for 256 epochs. Stale sentences that
+said phase one does no SHRINCS signing or verification, or that every
+phase-one signature is P-521, were corrected in the spec, `README.md`,
+`docs/signatures.md`, and the node identity, phases, security and overview
+pages; Q19 and the handoff now count five open decoding rules, not seven.

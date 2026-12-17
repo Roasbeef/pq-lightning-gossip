@@ -41,7 +41,8 @@ repository puts on pq-lightning-channels (see [open questions](open-questions.md
 ## Where it stands
 
 The work is in two [phases](concepts/phases-and-cutover.md). Phase one signs
-with P-521 only. Phase two adds SHRINCS, through a hybrid scheme, without
+node signatures with P-521 only; an announcement's funding signatures are
+SHRINCS from the start (ADR-004). Phase two adds SHRINCS, through a hybrid scheme, without
 changing any message. The analysis in `docs/signatures.md` concludes that
 SHRINCS is enough for gossip and invoices with no second post-quantum scheme,
 and says what phase one gives up. Three
@@ -53,7 +54,8 @@ A [Lean 4 model](../formal/lean/README.md), built by `make lean`, machine
 checks that each message's encoding round trips, is canonical and injective,
 and has the stated length, and that its recomputed size tables agree with the
 numbers `cmd/gossipsize` prints. It covers encodings only, with no hash, P-521 or SHRINCS, and it found
-seven decoding rules the spec leaves open, listed in
+seven decoding rules the spec left open, five of them still open after
+ADR-004, listed in
 [open questions](open-questions.md).
 
 Sizes are measured from serialized messages by [cmd/gossipsize](implementation/size-tool.md), and

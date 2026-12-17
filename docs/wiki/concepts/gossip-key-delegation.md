@@ -14,10 +14,14 @@ the node id is compromised with no rotation (Q14).
 
 The analysis separates those. Once an epoch (2,016 blocks, illustrative) the
 identity key signs a certificate naming a short-lived gossip key and the
-node's KEM keys, and the gossip key signs the epoch's messages. Neither level
-keeps a counter: the certificate's leaf comes from the epoch number, and a
-gossip message's leaf from its block height, with one batch and one node
-announcement allowed per block. Signatures by depth are from the spec's
+node's KEM keys, and the gossip key signs the epoch's messages. Each level
+takes its leaf from the message: the certificate's from the epoch number,
+and a gossip message's from its block height, with one batch and one node
+announcement allowed per block. A node still keeps a little state (its
+creation epoch, a reissue count, a margin against reorganizations), and the
+scheme is safe across a restore only if SHRINCS lets re-signing reproduce
+the same bytes, which was not checked. Channel-announcement node signatures
+and invoices still need the identity key. Signatures by depth are from the spec's
 depth table: a depth-12 gossip key covers an epoch at 725 bytes a signature
 against 789 for a depth-16 node key, and a depth-8 identity key signs a
 certificate at 660 bytes.

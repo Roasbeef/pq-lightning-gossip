@@ -58,12 +58,13 @@ the headline theorems. The model found no disagreement between the spec's
 size tables and the numbers `cmd/gossipsize` prints (checked against the
 earlier Python script when the model was written). It found places where the spec leaves a
 decoding rule undecided, so the model had to choose. Seven corrections to
-the spec follow from them and are tracked in
-[issue 18](https://github.com/Roasbeef/pq-lightning-gossip/issues/18): the
+the spec followed from them, tracked in
+[issue 18](https://github.com/Roasbeef/pq-lightning-gossip/issues/18). ADR-004
+settled two (the scheme byte of a funding signature field, which the spec
+now fixes as `0x02`, and the P-521 contribution in
+`announcement_signatures_2`, which no longer exists). Five remain: the
 length of a scheme `0x01` node signature, an upper bound on scheme `0x02`
-and the SHRINCS half of `0x03`, the scheme byte of a funding signature field
-that is not the expected one, the valid lengths of the P-521 contribution in
-`announcement_signatures_2`, whether a phase-two verifier after the cutover
+and the SHRINCS half of `0x03`, whether a phase-two verifier after the cutover
 still verifies a hybrid's P-521 half, the order of the "ignore" rules and
 verification for scheme `0x01`, and the two PR 1371 points (`disable_flags`
 as one byte, and two encodings of one update when a default is written).
@@ -134,7 +135,9 @@ with what it blocks. The ones that block the most:
 pq-lightning-channels must define the PQC leaf's script and leaf version as a
 function of the two SHRINCS funding keys, and the tree's shape (assumption
 A4), and reserve leaves in each SHRINCS funding key for announcements, one
-per announcement of the key, apart from the commitment leaves. Its
+per announcement of the key, apart from the commitment leaves. It must also
+use fresh P-521 funding keys for a new output after a spend through the ECC
+leaf has published `P_agg`, or ADR-004's hiding does not hold. Its
 closing-leaf layout (a proposal there, issue 37) places a chain of leaves
 near the root that announcement leaves could share. The requirement to carry an identity leaf, a salt and the
 identity records is withdrawn. That repository was being rewritten when this
@@ -165,7 +168,7 @@ pq-sphinx must assign suite identifiers, which `kem_keys` uses.
 
 ## What to do next
 
-0. Settle the seven decoding rules of [issue 18](https://github.com/Roasbeef/pq-lightning-gossip/issues/18)
+0. Settle the five remaining decoding rules of [issue 18](https://github.com/Roasbeef/pq-lightning-gossip/issues/18)
    in the spec, then change the model's matching choice and rerun
    `make lean`. Exit: the spec states each rule and the model's table in
    `docs/formal/lean/README.md` agrees with it.

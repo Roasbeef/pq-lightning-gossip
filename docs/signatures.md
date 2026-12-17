@@ -234,7 +234,8 @@ ownership proof's shape: under ADR-004 the SHRINCS funding keys sign the
 announcement from phase one, so phase two changes only the node signatures.
 
 **What phase one gives up.** Gossip in phase one has no post-quantum
-authentication. Every gossip signature is a P-521 signature, so its
+authentication of nodes. Every node signature is a P-521 signature (the
+funding signatures of an announcement are SHRINCS under ADR-004), so its
 authenticity lasts exactly as long as P-521 does. An attacker who can
 forge P-521 signatures, by a quantum computer or by classical cryptanalysis,
 can, for every node that still signs with P-521 alone:

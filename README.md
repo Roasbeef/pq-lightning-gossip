@@ -51,8 +51,9 @@ pqc_leaf_path    = combined_leaf_hash (32) | ecc_leaf_hash (32)
 
 ## Two phases, one set of messages
 
-Phase one signs with P-521 only (scheme `0x01`, 133 byte signatures
-assumed), so SHRINCS libraries and their state handling have time to mature.
+Phase one signs node signatures with P-521 only (scheme `0x01`, 133 byte
+signatures assumed; the funding signatures of an announcement are SHRINCS
+from the start, ADR-004), so SHRINCS libraries and their state handling have time to mature.
 Phase two adds SHRINCS (scheme `0x02`) and a hybrid (scheme `0x03`, the P-521
 signature first so a phase-one verifier can still check it) without
 changing any message. The node id commits to both keys from the day the node
@@ -156,8 +157,9 @@ stated lengths, and that its recomputed size tables agree with the numbers
 `cmd/gossipsize` prints.
 It also bounds the signature verifications for one `channel_announcement_2`.
 It models encodings only, with no hash, P-521 or SHRINCS, so it proves
-nothing about signatures, node ids or the security of the design. Seven
-decoding rules the spec leaves open are tracked in
+nothing about signatures, node ids or the security of the design. Five
+decoding rules the spec leaves open (seven before ADR-004 settled two) are
+tracked in
 [issue 18](https://github.com/Roasbeef/pq-lightning-gossip/issues/18).
 
 What that does not give you:

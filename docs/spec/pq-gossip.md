@@ -182,12 +182,13 @@ using one the id already commits to. Channels announced in phase one name
 their nodes by identity record, so they stay valid in phase two without a
 splice.
 
-The cost is that phase one needs SHRINCS key generation, though not SHRINCS
-signing. That is not a new dependency. The base-layer proposal requires
+The cost is that phase one needs SHRINCS key generation, and, since ADR-004,
+one SHRINCS funding signature per announced channel, though not SHRINCS
+signing for the node key. That is not a new dependency. The base-layer proposal requires
 every output of the new type to have a SHRINCS spending path, so a node
 cannot open a channel without generating SHRINCS keys for its funding
 outputs. What phase one defers is the part that is hard to get right:
-signing, and the state a stateful signature needs. (Argued; the base-layer
+signing with the node key, often, and the state a stateful signature needs. (Argued; the base-layer
 requirement is stated in [Delving 3338][delving].)
 
 The node must choose its SHRINCS key's stateful tree when it generates the
@@ -246,8 +247,8 @@ length minus one.
 
 | `scheme` | Name | Key | `signature` | Defined in |
 |---|---|---|---|---|
-| `0x01` | P-521 | `p521_key` of the identity record, or a P-521 funding key | 133 bytes (A5) | Phase one |
-| `0x02` | SHRINCS | `shrincs_key` of the identity record, or a SHRINCS funding key | 548 to 4,619 bytes stateful, 5,777 stateless | Phase two |
+| `0x01` | P-521 | `p521_key` of the identity record | 133 bytes (A5) | Phase one |
+| `0x02` | SHRINCS | `shrincs_key` of the identity record, or a SHRINCS funding key | 548 to 4,619 bytes stateful, 5,777 stateless | Phase two for the identity key; phase one for funding keys |
 | `0x03` | P-521 and SHRINCS | both keys of the identity record | the P-521 signature, then the SHRINCS signature | Phase one (P-521 half), phase two (both halves) |
 
 The SHRINCS sizes are the specification's `SHRINCS_SF_SIGNATURE_SIZE_MIN`,
@@ -263,8 +264,8 @@ ECC leaves. That algorithm is not yet specified; see
 Scheme `0x03` is a hybrid in the sense the SHRINCS specification describes
 for hedging: both signatures are present, and a phase-two verifier accepts
 only if both verify. The P-521 half comes first and has a fixed length, so
-that a phase-one verifier, which does not implement SHRINCS, can find and
-check it.
+that a phase-one verifier, which does not verify SHRINCS node signatures,
+can find and check it.
 
 ### What is signed
 
@@ -309,11 +310,14 @@ The longest context in this document is "lightning" with
 ### Phases and verifier rules
 
 A node is in *phase one* if it implements this document with scheme
-`0x01`. It signals `option_gossip_pq` (feature bits 80/81, placeholders),
+`0x01` for node signatures. It also verifies SHRINCS funding signatures,
+which are scheme `0x02` in every phase
+([The funding-key proof](#the-funding-key-proof)). It signals `option_gossip_pq` (feature bits 80/81, placeholders),
 and sends and relays the messages of this document only to peers that
 signal it, as PR 1371 does for its own messages.
 
-A node is in *phase two* if it also implements SHRINCS. It signals
+A node is in *phase two* if it also signs and verifies node signatures with
+SHRINCS. It signals
 `option_gossip_pq_sigs` (82/83, placeholders), which depends on
 `option_gossip_pq`.
 
@@ -526,9 +530,10 @@ leaf to the root, nearest first. A verifier computes
 
 where `PqcLeaf` is the channel type's leaf hash of its PQC script for the two
 keys (A4), and compares `root'` with the output's root. Since `BranchHash`
-orders its children (A2), the path needs no direction bits. A match shows
-that the output's tree has a two-of-two leaf under exactly these two SHRINCS
-keys. It does not show that anyone holds their secrets, so the funding keys
+orders its children (A2), the path needs no direction bits. A match shows,
+given that the hashes of A2 are collision resistant and are the ones
+consensus uses, that the output's tree has a two-of-two leaf under exactly
+these two SHRINCS keys, spendable with this path. It does not show that anyone holds their secrets, so the funding keys
 then sign.
 
 No P-521 funding key is carried. `P_agg` and the two keys it aggregates stay
@@ -563,12 +568,20 @@ A node:
   a commitment number, or to any other use.
 - MUST sign from a leaf that the channel type reserves for announcements,
   if the key has one left, and otherwise with SHRINCS's stateless path.
-- MUST NOT sign two different announcements from the same leaf.
+- MUST NOT make two signatures from the same leaf, even of the same
+  announcement: whether a second signature of the same message would repeat
+  the first byte for byte depends on how SHRINCS draws its randomizer, which
+  this document does not assume.
+- MUST record durably that a leaf is used before it releases a signature
+  from it.
+- if it cannot tell which of its announcement leaves are used, as after a
+  restore, MUST use the stateless path.
 
 Reserving announcement leaves is a requirement on pq-lightning-channels,
 which owns the key's layout. A key needs one per announcement: one when the
-channel is first announced, and one more for each splice that keeps the key
-but moves the output. Leaves near the root make the signature short. That
+channel is first announced, and one more for each splice that keeps the
+SHRINCS funding key but moves the output, and for each change to the signed
+range, such as a reorganization that changes `short_channel_id`. Leaves near the root make the signature short. That
 repository's closing-leaf layout, a proposal it has not adopted, already
 places a chain of leaves near the root of the funding key; announcement
 leaves could share it. The size tables take a leaf at depth 2 as an
@@ -613,8 +626,8 @@ channel. Two colluding nodes can announce an output that only one of them
 controls, by choosing the funding keys. That is unchanged, as is PR 1371's
 rule against two announcements for one output with different node ids.
 Because the other two leaves are hidden, a verifier also does not learn
-that the output is the channel type: an output with any two leaves beside a
-SHRINCS two-of-two in the right place passes. It does learn that the two
+that the output is the channel type: an output with any two sibling hashes
+beside a SHRINCS two-of-two in the right place passes. It does learn that the two
 signers can spend the whole output, which is what the proof is for. PR
 1371's `merkle_root_hash` hides a taproot output's script tree in the same
 way.
@@ -633,7 +646,11 @@ does not. It reveals no P-521 key. An attacker who can compute a P-521
 discrete logarithm learns nothing from it about `P_agg`, which stays behind
 two tagged hashes, so an announced channel's ECC leaf is exposed only when a
 spend reveals `P_agg`, as for an unannounced channel. This rests on the
-preimage resistance of the hashes of A2 and is argued, not proven. The
+preimage resistance of the hashes of A2 and is argued, not proven. It also
+holds only if no earlier spend has revealed `P_agg`: a splice that spends
+the old output through the ECC leaf and keeps the same P-521 funding keys in
+the new output publishes `P_agg` on chain. Fresh P-521 funding keys for each
+output after such a spend are a requirement on pq-lightning-channels. The
 SHRINCS keys are hash-based, and publishing them is not argued to weaken
 them.
 
@@ -701,11 +718,14 @@ The sender:
   [Who signs](#who-signs) requires.
 - when asked to retransmit, MUST send the same `node_signature` and
   `shrincs_funding_signature` bytes it sent before for that `funding_txid`,
-  and MUST NOT sign again. A new stateful signature would spend a leaf of its
+  and MUST NOT sign again, as long as the announcement's signed range is
+  unchanged. A changed signed range is a new announcement, and its funding
+  signature comes from a new reserved leaf or the stateless path. A new stateful signature would spend a leaf of its
   tree for nothing. Re-signing a phase-one announcement under `0x03` (see
   [Phases and verifier rules](#phases-and-verifier-rules)) is a new node
   signature, not a retransmission, and is sent once; the funding signature
-  is resent as it was.
+  is resent as it was, so the re-signed announcement MUST have a signed
+  range identical to the first.
 
 The receiver:
 
@@ -713,6 +733,9 @@ The receiver:
 - MUST build the same `channel_announcement_2` and verify `node_signature`
   with the sender's identity record, under
   [Phases and verifier rules](#phases-and-verifier-rules).
+- if `shrincs_funding_signature` is missing, or its scheme is not `0x02`:
+    - SHOULD send a `warning`, MAY close the connection, and MUST ignore
+      the message.
 - MUST verify `shrincs_funding_signature` under the sender's SHRINCS funding
   key.
 - if a signature is invalid, MAY send a `warning` and close the
