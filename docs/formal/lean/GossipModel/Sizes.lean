@@ -11,12 +11,11 @@ a channel of 10,000,000 satoshis with no features, an update that sets
 of features, a color, a 16-byte alias, one IPv4 address and its KEM keys.
 Keys and signatures are zero bytes of the assumed lengths, which changes
 no length. The `#guard` lines compare the results with the numbers
-earlier Python script `scripts/sizes.py` printed on 2026-12-08, copied from
-its output. `cmd/gossipsize` replaced that script on 2026-12-09 and printed
-byte-identical output to it on one run, so the numbers are the ones the tool
-prints. The build fails if the model and those numbers disagree. Each concrete
-message is also decoded again, so the decoder runs on every message the
-tables measure.
+`cmd/gossipsize` printed (`make sizes`) on 2026-12-17, after the funding
+proof was changed to reveal only the PQC leaf, copied from its output. The
+build fails if the model and those numbers disagree. Each concrete message
+is also decoded again, so the decoder runs on every message the tables
+measure.
 
 The PR 1371 column has no message of this model behind it. It is computed
 with the same TLV encoder from PR 1371's value lengths. `cmd/gossipsize` measures that column from
@@ -44,8 +43,12 @@ def shrincsStateful (d : Nat) : Nat :=
 #guard shrincsStateful 1 = 548
 #guard shrincsStateful 255 = 4619
 
-/-- The stateful signature of a depth-16 key, for node and funding keys. -/
+/-- The stateful signature of a depth-16 key: node keys, and the funding
+comparison row whose funding signatures come from a leaf at depth 16. -/
 def sfLen : Nat := shrincsStateful 16
+/-- The stateful funding signature from the announcement leaf, at depth 2
+(`announcementLeafDepth` of the size tool, an illustrative choice). -/
+def annLen : Nat := shrincsStateful 2
 /-- `SHRINCS_SL_SIGNATURE_SIZE`. -/
 def slLen : Nat := 5777
 
@@ -64,68 +67,42 @@ def sigOf : Mode → SigField
   | .hsf => .hybrid (vz 133) (zeros sfLen) (by simp only [zeros, List.length_replicate]; decide)
   | .hsl => .hybrid (vz 133) (zeros slLen) (by simp only [zeros, List.length_replicate]; decide)
 
-/-- The P-521 part of a funding proof: aggregate, separate, or none. -/
-inductive P521Part | agg | sep | none
-
-/-- The SHRINCS part: stateful, stateless, or none. -/
-inductive ShrincsPart | sf | sl | none
-
-/-- The funding proof that goes with each column (`FUNDING_PROOF`). -/
-def fundingOf : Mode → P521Part × ShrincsPart
-  | .p521 => (.agg, .none)
-  | .sf => (.none, .sf)
-  | .sl => (.none, .sl)
-  | .hsf => (.agg, .sf)
-  | .hsl => (.agg, .sl)
-
-def p521Of : P521Part → Option FundingP521
-  | .agg => some (.agg (vz 133))
-  | .sep => some (.sep (vz 133) (vz 133))
-  | .none => none
-
-def shrincsOf : ShrincsPart → Option (Bytes × Bytes)
-  | .sf => some (zeros sfLen, zeros sfLen)
-  | .sl => some (zeros slLen, zeros slLen)
-  | .none => none
-
-def contributionOf : P521Part → Option P521Contribution
-  | .agg => some (.partialSig (vz 66))
-  | .sep => some (.full (vz 133))
-  | .none => none
-
-def shrincsContributionOf : ShrincsPart → Option Bytes
-  | .sf => some (zeros sfLen)
-  | .sl => some (zeros slLen)
-  | .none => none
+/-- The length of each SHRINCS funding signature that goes with each
+column: stateful from the announcement leaf in the stateful columns,
+stateless in the stateless ones. -/
+def fundingOf : Mode → Nat
+  | .p521 => annLen
+  | .sf => annLen
+  | .sl => slLen
+  | .hsf => annLen
+  | .hsl => slLen
 
 def identity : IdentityRecord := IdentityRecord.ofKeys (vz 67) (vz 48)
 
 /-! ## The messages -/
 
-def channelAnnouncement (sig : SigField) (p : P521Part) (s : ShrincsPart) :
-    ChannelAnnouncement2 where
+def channelAnnouncement (sig : SigField) (f : Nat) : ChannelAnnouncement2 where
   chainHash := none
   features := none
   scid := vz 8
   capacitySatoshis := ⟨10000000, by decide⟩
   identity1 := identity
   identity2 := identity
-  fundingKeys1 := (vz 67, vz 48)
-  fundingKeys2 := (vz 67, vz 48)
+  fundingKey1 := vz 48
+  fundingKey2 := vz 48
   outpoint := (vz 32, ⟨0, by decide⟩)
+  pqcLeafPath := (vz 32, vz 32)
   nodeSignature1 := sig
   nodeSignature2 := sig
-  p521Funding := p521Of p
-  shrincsFunding := shrincsOf s
+  shrincsFunding1 := zeros f
+  shrincsFunding2 := zeros f
 
-def announcementSignatures (sig : SigField) (p : P521Part) (s : ShrincsPart) :
-    AnnouncementSignatures2 where
+def announcementSignatures (sig : SigField) (f : Nat) : AnnouncementSignatures2 where
   channelId := vz 32
   scid := vz 8
   nodeSignature := sig
   fundingTxid := vz 32
-  p521Funding := contributionOf p
-  shrincsFunding := shrincsContributionOf s
+  shrincsFunding := zeros f
 
 def channelUpdate (auth : Auth) : ChannelUpdate2 where
   chainHash := none
@@ -184,11 +161,9 @@ def len {M} (mc : MsgCodec M) (m : M) : Nat := (mc.encode m).length
 def decodes {M} (mc : MsgCodec M) (m : M) : Bool := (mc.decode (mc.encode m)).isSome
 
 def caLen (m : Mode) : Nat :=
-  len ChannelAnnouncement2.codec
-    (channelAnnouncement (sigOf m) (fundingOf m).1 (fundingOf m).2)
+  len ChannelAnnouncement2.codec (channelAnnouncement (sigOf m) (fundingOf m))
 def asLen (m : Mode) : Nat :=
-  len AnnouncementSignatures2.codec
-    (announcementSignatures (sigOf m) (fundingOf m).1 (fundingOf m).2)
+  len AnnouncementSignatures2.codec (announcementSignatures (sigOf m) (fundingOf m))
 def cuLen (m : Mode) : Nat := len ChannelUpdate2.codec (channelUpdate (.sig (sigOf m)))
 def naLen (kem : { ks : List KemKey // kemOk ks = true }) (m : Mode) : Nat :=
   len NodeAnnouncement2.codec (nodeAnnouncement (sigOf m) kem)
@@ -230,7 +205,7 @@ def messageTable : List (List Nat) :=
     pr1371Node :: modes.map (naLen kemTwoMlkem),
     pr1371Node :: modes.map (naLen kemOneHybrid) ]
 #guard messageTable =
-  [[259, 937, 3705, 23657, 4107, 24059], [146, 285, 1668, 11644, 1870, 11846],
+  [[259, 1871, 3187, 23589, 3453, 23855], [146, 785, 1443, 11644, 1576, 11777],
    [100, 170, 828, 5816, 961, 5949], [148, 1497, 2155, 7143, 2288, 7276],
    [148, 2686, 3344, 8332, 3477, 8465], [148, 1564, 2222, 7210, 2355, 7343]]
 
@@ -239,41 +214,48 @@ announcement and node announcement rows. -/
 def largest : Nat :=
   ((modes.map caLen) ++ (modes.map (naLen kemOneMlkem)) ++ (modes.map (naLen kemTwoMlkem)) ++
     (modes.map (naLen kemOneHybrid))).foldl max 0
-#guard largest = 24059
+#guard largest = 23855
 #guard largest ≤ maxMessage
 
 -- Every message the table measures decodes back.
 #guard modes.all (fun m =>
-  decodes ChannelAnnouncement2.codec
-    (channelAnnouncement (sigOf m) (fundingOf m).1 (fundingOf m).2) &&
-  decodes AnnouncementSignatures2.codec
-    (announcementSignatures (sigOf m) (fundingOf m).1 (fundingOf m).2) &&
+  decodes ChannelAnnouncement2.codec (channelAnnouncement (sigOf m) (fundingOf m)) &&
+  decodes AnnouncementSignatures2.codec (announcementSignatures (sigOf m) (fundingOf m)) &&
   decodes ChannelUpdate2.codec (channelUpdate (.sig (sigOf m))) &&
   decodes NodeAnnouncement2.codec (nodeAnnouncement (sigOf m) kemOneMlkem) &&
   decodes NodeAnnouncement2.codec (nodeAnnouncement (sigOf m) kemTwoMlkem) &&
   decodes NodeAnnouncement2.codec (nodeAnnouncement (sigOf m) kemOneHybrid) &&
   decodes ChannelUpdateBatch.codec (updateBatch (sigOf m)))
 
-/-- The funding-proof options (`OPTIONS`): the node signature mode and the
-two parts of the proof. -/
-def options : List (Mode × P521Part × ShrincsPart) :=
-  [(.p521, .agg, .none), (.p521, .sep, .none), (.hsf, .agg, .sf), (.hsf, .agg, .sl),
-   (.hsf, .agg, .none), (.hsf, .sep, .sl), (.sf, .none, .sl)]
+/-- The funding-proof options: the node signature mode and the length of
+each SHRINCS funding signature. Stateful from the announcement leaf at
+depth 2 with scheme `0x01` node signatures; stateful from a leaf at depth
+16; stateless; and the announcement leaf with hybrid stateful and with
+bare stateful SHRINCS node signatures. -/
+def options : List (Mode × Nat) :=
+  [(.p521, annLen), (.p521, sfLen), (.p521, slLen), (.hsf, annLen), (.sf, annLen)]
 
-/-- The bytes of the funding-proof records: types 244, 246 and 248. -/
-def proofLen (p : P521Part) (s : ShrincsPart) : Nat :=
-  optLen 244 fundingP521 (p521Of p) +
-  optLen 246 shrincsFundingCodec ((shrincsOf s).map Prod.fst) +
-  optLen 248 shrincsFundingCodec ((shrincsOf s).map Prod.snd)
+/-- The types of the funding-proof records: the two funding keys, the PQC
+leaf path and the two SHRINCS funding signatures. -/
+def proofTypes : List Nat := [12, 14, 20, 246, 248]
+
+/-- The bytes of the funding-proof records of an announcement, measured
+from its records. -/
+def proofLen (m : ChannelAnnouncement2) : Nat :=
+  (((ChannelAnnouncement2.toRecs m).filter (fun r => r.1 ∈ proofTypes)).map
+    (fun r => recLen r.1 r.2.length)).sum
 
 def optionsTable : List (List Nat) :=
-  options.map (fun (m, p, s) =>
-    [proofLen p s,
-     len ChannelAnnouncement2.codec (channelAnnouncement (sigOf m) p s),
-     len AnnouncementSignatures2.codec (announcementSignatures (sigOf m) p s)])
+  options.map (fun (m, f) =>
+    [proofLen (channelAnnouncement (sigOf m) f),
+     len ChannelAnnouncement2.codec (channelAnnouncement (sigOf m) f),
+     len AnnouncementSignatures2.codec (announcementSignatures (sigOf m) f)])
 #guard optionsTable =
-  [[136, 937, 285], [271, 1072, 352], [1724, 4107, 1870], [11700, 14083, 6858],
-   [136, 2519, 1076], [11835, 14218, 6925], [11564, 13681, 6656]]
+  [[1304, 1871, 785], [1754, 2321, 1010], [11730, 12297, 5998], [1304, 3453, 1576],
+   [1304, 3187, 1443]]
+#guard options.all (fun (m, f) =>
+  decodes ChannelAnnouncement2.codec (channelAnnouncement (sigOf m) f) &&
+  decodes AnnouncementSignatures2.codec (announcementSignatures (sigOf m) f))
 
 /-- Rounds `a / b` to the nearest integer, a half to the even neighbour,
 as Python's `round` and `format` do, which the earlier script used. It rounded floats; for these
@@ -290,7 +272,7 @@ def perChannel : List Nat :=
   (pr1371Announcement + 2 * pr1371Update) :: modes.map (fun m => caLen m + 2 * cuLen m)
 def perChannelTable : List (List Nat) := perChannel.map (fun b => [b, roundDiv b 20])
 #guard perChannelTable =
-  [[459, 23], [1277, 64], [5361, 268], [35289, 1764], [6029, 301], [35957, 1798]]
+  [[459, 23], [2211, 111], [4843, 242], [35221, 1761], [5375, 269], [35753, 1788]]
 
 /-- `ceil(log2 n)`, the depth of a batch of `n` updates. -/
 def batchDepth (n : Nat) : Nat := if n ≤ 1 then 0 else Nat.log2 (n - 1) + 1

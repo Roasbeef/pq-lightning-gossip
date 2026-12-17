@@ -44,11 +44,16 @@ func genIdentity(t *rapid.T, label string) IdentityRecord {
 	return id
 }
 
-// genFundingKeys draws one node's funding keys.
-func genFundingKeys(t *rapid.T, label string) FundingKeys {
-	return FundingKeys{
-		P521:    P521Key(genBytes(t, P521KeySize, label+"/p521")),
-		Shrincs: ShrincsKey(genBytes(t, ShrincsKeySize, label+"/sh")),
+// genFundingKey draws one node's SHRINCS funding key.
+func genFundingKey(t *rapid.T, label string) ShrincsKey {
+	return ShrincsKey(genBytes(t, ShrincsKeySize, label))
+}
+
+// genPQCLeafPath draws the two sibling hashes of a PQC leaf.
+func genPQCLeafPath(t *rapid.T) PQCLeafPath {
+	return PQCLeafPath{
+		CombinedLeafHash: genHash(t, "combinedLeaf"),
+		ECCLeafHash:      genHash(t, "eccLeaf"),
 	}
 }
 
@@ -70,6 +75,15 @@ func genOptSig[T tlv.TlvType](t *rapid.T,
 	return genOpt(t, label, func() tlv.RecordT[T, SigField] {
 		return tlv.NewRecordT[T](genSig(t, label))
 	})
+}
+
+// genFundingSig draws a SHRINCS funding signature: scheme 0x02 and a
+// signature of up to 300 bytes.
+func genFundingSig(t *rapid.T, label string) SigField {
+	sig := genSig(t, label)
+	sig.Scheme = SchemeShrincs
+
+	return sig
 }
 
 // genHash draws 32 bytes.
@@ -132,28 +146,28 @@ func genChannelAnnouncement(t *rapid.T) lnwire.Message {
 		Identity2: tlv.NewRecordT[tlv.TlvType10](
 			genIdentity(t, "id2"),
 		),
-		FundingKeys1: tlv.NewRecordT[tlv.TlvType12](
-			genFundingKeys(t, "fk1"),
+		FundingKey1: tlv.NewRecordT[tlv.TlvType12](
+			genFundingKey(t, "fk1"),
 		),
-		FundingKeys2: tlv.NewRecordT[tlv.TlvType14](
-			genFundingKeys(t, "fk2"),
+		FundingKey2: tlv.NewRecordT[tlv.TlvType14](
+			genFundingKey(t, "fk2"),
 		),
 		Outpoint: tlv.NewRecordT[tlv.TlvType18](lnwire.OutPoint{
 			Hash:  genHash(t, "txid"),
 			Index: uint32(rapid.Uint16().Draw(t, "vout")),
 		}),
+		PQCLeafPath: tlv.NewRecordT[tlv.TlvType20](genPQCLeafPath(t)),
 		NodeSignature1: tlv.NewRecordT[tlv.TlvType240](
 			genSig(t, "sig1"),
 		),
 		NodeSignature2: tlv.NewRecordT[tlv.TlvType242](
 			genSig(t, "sig2"),
 		),
-		P521FundingSignature: genOptSig[tlv.TlvType244](t, "p521"),
-		ShrincsFundingSignature1: genOptSig[tlv.TlvType246](
-			t, "shrincs1",
+		ShrincsFundingSignature1: tlv.NewRecordT[tlv.TlvType246](
+			genFundingSig(t, "shrincs1"),
 		),
-		ShrincsFundingSignature2: genOptSig[tlv.TlvType248](
-			t, "shrincs2",
+		ShrincsFundingSignature2: tlv.NewRecordT[tlv.TlvType248](
+			genFundingSig(t, "shrincs2"),
 		),
 		ExtraSignedFields: genExtra(t),
 	}
@@ -174,9 +188,8 @@ func genAnnounceSignatures(t *rapid.T) lnwire.Message {
 		FundingTxID: tlv.NewPrimitiveRecord[tlv.TlvType6](
 			genHash(t, "txid"),
 		),
-		P521FundingSignature: genOptSig[tlv.TlvType8](t, "p521"),
-		ShrincsFundingSignature: genOptSig[tlv.TlvType10](
-			t, "shrincs",
+		ShrincsFundingSignature: tlv.NewRecordT[tlv.TlvType10](
+			genFundingSig(t, "shrincs"),
 		),
 		ExtraSignedFields: genExtra(t),
 	}
@@ -435,8 +448,10 @@ func TestRequiredRecords(t *testing.T) {
 	t.Parallel()
 
 	required := map[string][]tlv.Type{
-		"channel_announcement_2":    {4, 6, 8, 10, 12, 14, 18, 240, 242},
-		"announcement_signatures_2": {0, 2, 4, 6},
+		"channel_announcement_2": {
+			4, 6, 8, 10, 12, 14, 18, 20, 240, 242, 246, 248,
+		},
+		"announcement_signatures_2": {0, 2, 4, 6, 10},
 		"channel_update_2":          {2, 4},
 		"channel_update_batch":      {2, 4, 6, 8, 240},
 		"node_announcement_2":       {0, 2, 4, 6, 240},
@@ -577,7 +592,7 @@ func TestMalformedRecords(t *testing.T) {
 		p521    P521Key
 		shrincs ShrincsKey
 		sig     SigField
-		funding FundingKeys
+		path    PQCLeafPath
 		kem     KemKeys
 		proof   BatchProof
 		id      IdentityRecord
@@ -593,8 +608,8 @@ func TestMalformedRecords(t *testing.T) {
 		err := decodeValue(shrincs.Record(), make([]byte, n))
 		require.ErrorIs(t, err, ErrRecord)
 	}
-	for _, n := range []int{FundingKeysSize - 1, FundingKeysSize + 1} {
-		err := decodeValue(funding.Record(), make([]byte, n))
+	for _, n := range []int{PQCLeafPathSize - 1, PQCLeafPathSize + 1} {
+		err := decodeValue(path.Record(), make([]byte, n))
 		require.ErrorIs(t, err, ErrRecord)
 	}
 	for _, n := range []int{8, 10} {
@@ -648,4 +663,114 @@ func TestMalformedRecords(t *testing.T) {
 	require.ErrorIs(
 		t, decodeValue(id.Record(), append(good, 4, 1, 0)), ErrRecord,
 	)
+}
+
+// TestFundingProofRecords checks the decoding rules of the funding proof in
+// channel_announcement_2 and announcement_signatures_2 on whole messages:
+// each funding key is exactly a SHRINCS key, so the old 115-byte record of
+// both funding keys is refused; the PQC leaf path is exactly two hashes; the
+// SHRINCS funding signatures are required and under scheme 0x02; and the
+// removed P-521 funding
+// signature types are unknown even types, which are refused.
+func TestFundingProofRecords(t *testing.T) {
+	t.Parallel()
+
+	rapid.Check(t, func(t *rapid.T) {
+		ann := genChannelAnnouncement(t).(*ChannelAnnouncement2)
+		sigs := genAnnounceSignatures(t).(*AnnounceSignatures2)
+
+		// rebuild encodes msg's records with the value of type typ
+		// replaced by value, or dropped if value is nil.
+		rebuild := func(msg lnwire.PureTLVMessage, typ tlv.Type,
+			value []byte) *bytes.Buffer {
+
+			var records []tlv.Record
+			for _, r := range msg.AllRecords() {
+				if r.Type() != typ {
+					records = append(records, r)
+				}
+			}
+			if value != nil {
+				records = append(records, tlv.MapToRecords(
+					map[uint64][]byte{uint64(typ): value},
+				)...)
+			}
+			tlv.SortRecords(records)
+
+			var buf bytes.Buffer
+			require.NoError(
+				t, lnwire.EncodeRecordsTo(&buf, records),
+			)
+
+			return &buf
+		}
+
+		newAnn := func() lnwire.Message {
+			return &ChannelAnnouncement2{}
+		}
+		newSigs := func() lnwire.Message {
+			return &AnnounceSignatures2{}
+		}
+
+		type badCase struct {
+			msg   lnwire.PureTLVMessage
+			empty func() lnwire.Message
+			typ   tlv.Type
+			value []byte
+		}
+		p521Sig := append([]byte{1}, make([]byte, P521SigSize)...)
+		bad := []badCase{
+			// A funding key one byte short or long, and the old
+			// record of a P-521 key and a SHRINCS key.
+			{ann, newAnn, 12, make([]byte, ShrincsKeySize-1)},
+			{ann, newAnn, 14, make([]byte, ShrincsKeySize+1)},
+			{
+				ann, newAnn, 12,
+				make([]byte, P521KeySize+ShrincsKeySize),
+			},
+
+			// A PQC leaf path one byte short or long, and one of a
+			// single hash.
+			{ann, newAnn, 20, make([]byte, PQCLeafPathSize-1)},
+			{ann, newAnn, 20, make([]byte, PQCLeafPathSize+1)},
+			{ann, newAnn, 20, make([]byte, HashSize)},
+
+			// A funding signature under a scheme other than
+			// 0x02.
+			{ann, newAnn, 246, p521Sig},
+			{ann, newAnn, 248, []byte{3, 0}},
+			{sigs, newSigs, 10, p521Sig},
+
+			// The removed P-521 funding signatures.
+			{ann, newAnn, 244, p521Sig},
+			{sigs, newSigs, 8, p521Sig},
+		}
+		for _, tc := range bad {
+			err := tc.empty().Decode(
+				rebuild(tc.msg, tc.typ, tc.value), 0,
+			)
+			require.ErrorIs(t, err, ErrRecord, "type %d", tc.typ)
+		}
+
+		// A missing SHRINCS funding signature.
+		for _, typ := range []tlv.Type{246, 248} {
+			err := (&ChannelAnnouncement2{}).Decode(
+				rebuild(ann, typ, nil), 0,
+			)
+			require.ErrorIs(t, err, ErrRecord, "type %d", typ)
+		}
+		err := (&AnnounceSignatures2{}).Decode(
+			rebuild(sigs, 10, nil), 0,
+		)
+		require.ErrorIs(t, err, ErrRecord)
+
+		// The unmodified messages decode, so each failure above is the
+		// one change made.
+		require.NoError(t, (&ChannelAnnouncement2{}).Decode(
+			rebuild(ann, 0xffff, nil), 0,
+		))
+		require.NoError(t, (&AnnounceSignatures2{}).Decode(
+			rebuild(sigs, 0xffff, nil), 0,
+		))
+	})
 }

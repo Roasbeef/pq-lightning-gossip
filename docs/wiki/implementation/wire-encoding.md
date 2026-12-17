@@ -1,7 +1,7 @@
 ---
 title: The wire encoding
 type: implementation
-updated: 2026-12-09
+updated: 2026-12-17
 sources: [doc.go, records.go, messages.go, messages_test.go, go.mod, docs/spec/pq-gossip.md]
 ---
 
@@ -33,7 +33,8 @@ spec keeps a PR 1371 field (`lnwire.ShortChannelID`, `lnwire.RawFeatureVector`,
 |---|---|
 | `SigField` | The signature field: a scheme byte (`SchemeP521`, `SchemeShrincs`, `SchemeHybrid`) and the signature bytes to the end of the record. |
 | `IdentityRecord` | A node's identity as a TLV stream of its own: `P521Key` and `ShrincsKey`. `NodeID` is the tagged hash of the serialized stream; unknown records are kept and written back. |
-| `FundingKeys` | One node's P-521 and SHRINCS funding keys, in a fixed layout with no framing. |
+| `ShrincsKey` | Also the value of `funding_key_1` and `funding_key_2` of `channel_announcement_2`: one node's SHRINCS funding key, exactly 48 bytes. The P-521 funding keys are not sent. |
+| `PQCLeafPath` | The `pqc_leaf_path` record of `channel_announcement_2`: `combined_leaf_hash` then `ecc_leaf_hash`, the sibling hashes from the PQC leaf to the funding output's root, exactly 64 bytes. |
 | `KemKeys` (a list of `KemKey`) | The `kem_keys` list: suite, usage bits (`KemUsageOnion`, `KemUsageTransport`), length and key. |
 | `BatchProof` | The `batch_proof` record: a leaf index and the hashes on the path. |
 
@@ -47,8 +48,8 @@ own placeholder, `MsgChannelUpdateBatch`, for the fifth.
 
 | Message | Go type | Message type | Compulsory record types |
 |---|---|---|---|
-| `channel_announcement_2` | `ChannelAnnouncement2` | 267 | 4, 6, 8, 10, 12, 14, 18, 240, 242 |
-| `announcement_signatures_2` | `AnnounceSignatures2` | 260 | 0, 2, 4, 6 |
+| `channel_announcement_2` | `ChannelAnnouncement2` | 267 | 4, 6, 8, 10, 12, 14, 18, 20, 240, 242, 246, 248 |
+| `announcement_signatures_2` | `AnnounceSignatures2` | 260 | 0, 2, 4, 6, 10 |
 | `channel_update_2` | `ChannelUpdate2` | 271 | 2, 4 |
 | `channel_update_batch` | `ChannelUpdateBatch` | 273 (placeholder) | 2, 4, 6, 8, 240 |
 | `node_announcement_2` | `NodeAnnouncement2` | 269 | 0, 2, 4, 6, 240 |
@@ -57,7 +58,8 @@ own placeholder, `MsgChannelUpdateBatch`, for the fifth.
 
 `Decode` parses the records it knows, fails with `ErrRecord` when a compulsory
 record is missing or a record's value is malformed (for example an empty
-signature field), and fails on an unknown even type, as BOLT 1 requires of a
+signature field, or a SHRINCS funding signature whose scheme byte is not
+`0x02`), and fails on an unknown even type, as BOLT 1 requires of a
 reader. lnd's `tlv` package leaves that last check to its caller, so the
 package makes it once, for every message and for the identity record. It keeps
 the unknown odd records of the signed range, so that a decoded message encodes
@@ -66,7 +68,13 @@ signed range is dropped, since no signature covers it. Tests (run by
 `make check`): a round trip of every message with generated contents (using
 rapid), the missing-record test above, a test of each of the three cases for
 unknown types, a check of the node id against the tagged hash written out by
-hand, and a check that each record refuses a malformed value.
+hand, a check that each record refuses a malformed value, and a test of the
+funding proof on whole messages: a funding key or PQC leaf path of the wrong
+length (including the old 115-byte record of both funding keys), a missing
+SHRINCS funding signature or one under a scheme byte other than `0x02`, and
+the removed P-521 funding signature types
+(244 in the announcement, 8 in `announcement_signatures_2`), which are now
+unknown even types, all fail to decode.
 
 One consequence: a `channel_announcement_2` that carries PR 1371's
 `merkle_root_hash` (type 16) fails to decode, because this design does not

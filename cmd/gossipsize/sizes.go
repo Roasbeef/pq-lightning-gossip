@@ -49,21 +49,21 @@ const (
 // P-521 key and signature are assumptions too, and are constants of package
 // pqgossip.
 const (
-	// musigAggSig is the length of a MuSig2 aggregate signature on P-521,
-	// which no document specifies. It is assumed to be as long as a plain
-	// P-521 signature.
-	musigAggSig = pqgossip.P521SigSize
-
-	// musigPartial is the length of a MuSig2 partial signature on P-521,
-	// assumed to be one 66-byte scalar.
-	musigPartial = 66
-
 	// nodeKeyDepth is the depth of the balanced tree of the node key's
 	// stateful half.
 	nodeKeyDepth = 16
 
-	// fundingKeyDepth is the depth of a funding key's stateful tree. It is
-	// illustrative: the channel design fixes no depth.
+	// announcementLeafDepth is the depth of the leaf of a SHRINCS funding
+	// key that signs the channel's announcement. It is illustrative: a
+	// leaf near the root reserved for announcements, as in the
+	// closing-leaf layout that pq-lightning-channels proposes (its
+	// pqsig/closing.go, issue 37), which that spec has not adopted.
+	announcementLeafDepth = 2
+
+	// fundingKeyDepth is the depth of a funding key's balanced stateful
+	// tree, for the comparison row whose funding signatures come from a
+	// leaf at the bottom of it. It is illustrative: the channel design
+	// fixes no depth.
 	fundingKeyDepth = 16
 )
 
@@ -102,35 +102,14 @@ func shrincsStateful(depth int) int {
 	return 1 + 16 + indexBytes + 2 + wotsCChainsSize + 16*depth
 }
 
-// p521Part says how the P-521 funding keys sign in a funding proof.
-type p521Part int
-
-const (
-	// p521None is a proof with no P-521 signature.
-	p521None p521Part = iota
-
-	// p521Agg is one aggregate signature of the two P-521 funding keys.
-	p521Agg
-
-	// p521Sep is one signature per P-521 funding key.
-	p521Sep
-)
-
-// proof is one way to prove control of the funding keys: the P-521 part, and
-// the length of each node's SHRINCS funding signature, or zero for none.
-type proof struct {
-	p521    p521Part
-	shrincs int
-}
-
 // scheme is one signature column of the tables: the scheme of the node
-// signatures, their length after the scheme byte, and the funding proof that
-// goes with them.
+// signatures, their length after the scheme byte, and the length of each
+// node's SHRINCS funding signature that goes with them.
 type scheme struct {
 	name    string
 	id      pqgossip.SigScheme
 	sigLen  int
-	funding proof
+	funding int
 }
 
 // option is one row of the funding-proof comparison.
@@ -138,7 +117,7 @@ type option struct {
 	label   string
 	id      pqgossip.SigScheme
 	sigLen  int
-	funding proof
+	funding int
 }
 
 // kemCase is one choice of KEM keys in node_announcement_2.
@@ -158,6 +137,11 @@ func optSig[T tlv.TlvType](id pqgossip.SigScheme,
 	n int) tlv.OptionalRecordT[T, pqgossip.SigField] {
 
 	return tlv.SomeRecordT(tlv.NewRecordT[T](sig(id, n)))
+}
+
+// fundingSig returns a SHRINCS funding signature record of the given length.
+func fundingSig[T tlv.TlvType](n int) tlv.RecordT[T, pqgossip.SigField] {
+	return tlv.NewRecordT[T](sig(pqgossip.SchemeShrincs, n))
 }
 
 // identity returns an identity record with zero keys.
@@ -185,11 +169,13 @@ func recordsSize(records ...tlv.RecordProducer) (int, error) {
 	return buf.Len(), err
 }
 
-// channelAnnouncement returns a channel_announcement_2 of this design.
-func channelAnnouncement(id pqgossip.SigScheme, sigLen int,
-	f proof) *pqgossip.ChannelAnnouncement2 {
+// channelAnnouncement returns a channel_announcement_2 of this design, with
+// node signatures of the given scheme and length and SHRINCS funding
+// signatures of the given length.
+func channelAnnouncement(id pqgossip.SigScheme, sigLen,
+	funding int) *pqgossip.ChannelAnnouncement2 {
 
-	msg := &pqgossip.ChannelAnnouncement2{
+	return &pqgossip.ChannelAnnouncement2{
 		ShortChannelID: tlv.NewRecordT[tlv.TlvType4](
 			lnwire.ShortChannelID{},
 		),
@@ -198,62 +184,44 @@ func channelAnnouncement(id pqgossip.SigScheme, sigLen int,
 		),
 		Identity1: tlv.NewRecordT[tlv.TlvType8](identity()),
 		Identity2: tlv.NewRecordT[tlv.TlvType10](identity()),
-		FundingKeys1: tlv.NewRecordT[tlv.TlvType12](
-			pqgossip.FundingKeys{},
+		FundingKey1: tlv.NewRecordT[tlv.TlvType12](
+			pqgossip.ShrincsKey{},
 		),
-		FundingKeys2: tlv.NewRecordT[tlv.TlvType14](
-			pqgossip.FundingKeys{},
+		FundingKey2: tlv.NewRecordT[tlv.TlvType14](
+			pqgossip.ShrincsKey{},
 		),
 		Outpoint: tlv.NewRecordT[tlv.TlvType18](lnwire.OutPoint{}),
+		PQCLeafPath: tlv.NewRecordT[tlv.TlvType20](
+			pqgossip.PQCLeafPath{},
+		),
 		NodeSignature1: tlv.NewRecordT[tlv.TlvType240](
 			sig(id, sigLen),
 		),
 		NodeSignature2: tlv.NewRecordT[tlv.TlvType242](
 			sig(id, sigLen),
 		),
+		ShrincsFundingSignature1: fundingSig[tlv.TlvType246](funding),
+		ShrincsFundingSignature2: fundingSig[tlv.TlvType248](funding),
 	}
-
-	switch f.p521 {
-	case p521Agg:
-		msg.P521FundingSignature = optSig[tlv.TlvType244](
-			pqgossip.SchemeP521, musigAggSig,
-		)
-	case p521Sep:
-		msg.P521FundingSignature = optSig[tlv.TlvType244](
-			pqgossip.SchemeP521, 2*pqgossip.P521SigSize,
-		)
-	case p521None:
-	}
-	if f.shrincs != 0 {
-		msg.ShrincsFundingSignature1 = optSig[tlv.TlvType246](
-			pqgossip.SchemeShrincs, f.shrincs,
-		)
-		msg.ShrincsFundingSignature2 = optSig[tlv.TlvType248](
-			pqgossip.SchemeShrincs, f.shrincs,
-		)
-	}
-
-	return msg
 }
 
 // fundingProofSize returns the bytes of the funding-proof records of a
-// channel_announcement_2.
-func fundingProofSize(f proof) (int, error) {
-	msg := channelAnnouncement(pqgossip.SchemeP521, 0, f)
+// channel_announcement_2: the two funding keys, the PQC leaf path and the two
+// SHRINCS funding signatures.
+func fundingProofSize(funding int) (int, error) {
+	msg := channelAnnouncement(pqgossip.SchemeP521, 0, funding)
 
-	var records []tlv.RecordProducer
-	lnwire.AddOpt(&records, msg.P521FundingSignature)
-	lnwire.AddOpt(&records, msg.ShrincsFundingSignature1)
-	lnwire.AddOpt(&records, msg.ShrincsFundingSignature2)
-
-	return recordsSize(records...)
+	return recordsSize(
+		&msg.FundingKey1, &msg.FundingKey2, &msg.PQCLeafPath,
+		&msg.ShrincsFundingSignature1, &msg.ShrincsFundingSignature2,
+	)
 }
 
 // announcementSignatures returns an announcement_signatures_2 of this design.
-func announcementSignatures(id pqgossip.SigScheme, sigLen int,
-	f proof) *pqgossip.AnnounceSignatures2 {
+func announcementSignatures(id pqgossip.SigScheme, sigLen,
+	funding int) *pqgossip.AnnounceSignatures2 {
 
-	msg := &pqgossip.AnnounceSignatures2{
+	return &pqgossip.AnnounceSignatures2{
 		ChannelID: tlv.NewRecordT[tlv.TlvType0](lnwire.ChannelID{}),
 		ShortChannelID: tlv.NewRecordT[tlv.TlvType2](
 			lnwire.ShortChannelID{},
@@ -262,26 +230,8 @@ func announcementSignatures(id pqgossip.SigScheme, sigLen int,
 		FundingTxID: tlv.NewPrimitiveRecord[tlv.TlvType6](
 			[32]byte{},
 		),
+		ShrincsFundingSignature: fundingSig[tlv.TlvType10](funding),
 	}
-
-	switch f.p521 {
-	case p521Agg:
-		msg.P521FundingSignature = optSig[tlv.TlvType8](
-			pqgossip.SchemeP521, musigPartial,
-		)
-	case p521Sep:
-		msg.P521FundingSignature = optSig[tlv.TlvType8](
-			pqgossip.SchemeP521, pqgossip.P521SigSize,
-		)
-	case p521None:
-	}
-	if f.shrincs != 0 {
-		msg.ShrincsFundingSignature = optSig[tlv.TlvType10](
-			pqgossip.SchemeShrincs, f.shrincs,
-		)
-	}
-
-	return msg
 }
 
 // channelUpdate returns a channel_update_2 of this design with neither a
@@ -561,71 +511,64 @@ func report() (string, error) {
 
 	var (
 		sfNode    = shrincsStateful(nodeKeyDepth)
+		sfAnn     = shrincsStateful(announcementLeafDepth)
 		sfFunding = shrincsStateful(fundingKeyDepth)
 		p521Sig   = pqgossip.P521SigSize
+		hybrid    = p521Sig + sfNode
 	)
 
-	// The signature columns, each with the funding proof that goes with
-	// it.
+	// The signature columns, each with the funding signatures that go
+	// with it: stateful from the announcement leaf in the stateful
+	// columns, stateless in the stateless ones.
 	schemes := []scheme{
 		{
 			"Phase one: P-521", pqgossip.SchemeP521, p521Sig,
-			proof{p521Agg, 0},
+			sfAnn,
 		},
 		{
 			"Phase two: SHRINCS stateful", pqgossip.SchemeShrincs,
-			sfNode, proof{p521None, sfFunding},
+			sfNode, sfAnn,
 		},
 		{
 			"Phase two: SHRINCS stateless", pqgossip.SchemeShrincs,
-			shrincsSLSig, proof{p521None, shrincsSLSig},
+			shrincsSLSig, shrincsSLSig,
 		},
 		{
-			"Hybrid, stateful", pqgossip.SchemeHybrid,
-			p521Sig + sfNode, proof{p521Agg, sfFunding},
+			"Hybrid, stateful", pqgossip.SchemeHybrid, hybrid,
+			sfAnn,
 		},
 		{
 			"Hybrid, stateless", pqgossip.SchemeHybrid,
-			p521Sig + shrincsSLSig, proof{p521Agg, shrincsSLSig},
+			p521Sig + shrincsSLSig, shrincsSLSig,
 		},
 	}
 
-	// The funding-proof options compared in the spec, each with the node
-	// signature that goes with it. Phase-two rows use the stateful hybrid
-	// node signature.
-	hybrid := p521Sig + sfNode
+	// The funding-proof options compared in the spec: where each node's
+	// SHRINCS funding signature comes from, and the node signatures that
+	// go with it.
+	annLeaf := fmt.Sprintf("SHRINCS stateful, announcement leaf at "+
+		"depth %d", announcementLeafDepth)
 	options := []option{
 		{
-			"P-521 aggregate", pqgossip.SchemeP521, p521Sig,
-			proof{p521Agg, 0},
+			annLeaf + " (node signatures 0x01)",
+			pqgossip.SchemeP521, p521Sig, sfAnn,
 		},
 		{
-			"P-521 separate", pqgossip.SchemeP521, p521Sig,
-			proof{p521Sep, 0},
+			fmt.Sprintf("SHRINCS stateful, leaf at depth %d (0x01)",
+				fundingKeyDepth),
+			pqgossip.SchemeP521, p521Sig, sfFunding,
 		},
 		{
-			"P-521 aggregate, SHRINCS stateful",
-			pqgossip.SchemeHybrid, hybrid,
-			proof{p521Agg, sfFunding},
+			"SHRINCS stateless (0x01)", pqgossip.SchemeP521,
+			p521Sig, shrincsSLSig,
 		},
 		{
-			"P-521 aggregate, SHRINCS stateless",
-			pqgossip.SchemeHybrid, hybrid,
-			proof{p521Agg, shrincsSLSig},
+			annLeaf + " (hybrid stateful node signatures)",
+			pqgossip.SchemeHybrid, hybrid, sfAnn,
 		},
 		{
-			"P-521 aggregate only, hybrid node signatures",
-			pqgossip.SchemeHybrid, hybrid, proof{p521Agg, 0},
-		},
-		{
-			"P-521 separate, SHRINCS stateless",
-			pqgossip.SchemeHybrid, hybrid,
-			proof{p521Sep, shrincsSLSig},
-		},
-		{
-			"SHRINCS stateless only, after the cutover",
-			pqgossip.SchemeShrincs, sfNode,
-			proof{p521None, shrincsSLSig},
+			annLeaf + " (SHRINCS stateful node signatures)",
+			pqgossip.SchemeShrincs, sfNode, sfAnn,
 		},
 	}
 
@@ -643,23 +586,27 @@ func report() (string, error) {
 		out = append(out, fmt.Sprintf(format, args...))
 	}
 
-	// Both are the length of a record's value, measured from the record.
+	// All three are the length of a record's value, measured from the
+	// record.
 	id := identity()
 	idRecord := id.Record()
-	fundingRecord := (&pqgossip.FundingKeys{}).Record()
+	fundingKey := pqgossip.ShrincsKey{}
+	fundingRecord := fundingKey.Record()
+	path := pqgossip.PQCLeafPath{}
+	pathRecord := path.Record()
 
 	line("Inputs: P-521 key %d bytes, P-521 signature %d bytes "+
 		"(assumed). SHRINCS key %d bytes, stateless signature %s "+
 		"bytes, stateful signature %s bytes (balanced tree of depth "+
-		"%d). Identity record %d bytes. Funding key record %d bytes. "+
-		"MuSig2 on P-521 is assumed to give a %d-byte aggregate "+
-		"signature and %d-byte partial signatures. Funding "+
-		"signatures are stateful from a tree of depth %d, an "+
-		"illustrative choice. Every signature field adds a 1-byte "+
-		"scheme identifier.", pqgossip.P521KeySize, p521Sig,
-		pqgossip.ShrincsKeySize, comma(shrincsSLSig), comma(sfNode),
-		nodeKeyDepth, idRecord.Size(), fundingRecord.Size(),
-		musigAggSig, musigPartial, fundingKeyDepth)
+		"%d). Identity record %d bytes. Funding key record %d bytes, "+
+		"the SHRINCS funding key alone. PQC leaf path record %d "+
+		"bytes. Stateful funding signatures are %s bytes, from a "+
+		"leaf at depth %d, an illustrative choice. Every signature "+
+		"field adds a 1-byte scheme identifier.",
+		pqgossip.P521KeySize, p521Sig, pqgossip.ShrincsKeySize,
+		comma(shrincsSLSig), comma(sfNode), nodeKeyDepth,
+		idRecord.Size(), fundingRecord.Size(), pathRecord.Size(),
+		comma(sfAnn), announcementLeafDepth)
 	line("")
 
 	line("Signature field, the value of one signature TLV, in bytes.")
@@ -751,12 +698,15 @@ func report() (string, error) {
 		comma(largest), comma(maxMessage))
 	line("")
 
-	line("Funding-proof options. The node signatures are " +
-		"scheme 0x01 in the first two rows, the stateful hybrid in " +
-		"rows three to six, and bare stateful SHRINCS in the last. " +
-		"\"Proof\" is the bytes of the funding-proof records in " +
-		"`channel_announcement_2`. \"Per node\" is the " +
-		"`announcement_signatures_2` each node sends.")
+	line("Funding-proof options. Every option carries the two SHRINCS " +
+		"funding keys, the PQC leaf path and one SHRINCS funding " +
+		"signature per node; they differ in where the funding " +
+		"signatures come from and, in parentheses, in the scheme of " +
+		"the node signatures. \"Proof\" is the bytes of the " +
+		"funding-proof records in `channel_announcement_2`: the two " +
+		"funding keys, the path and the two funding signatures. " +
+		"\"Per node\" is the `announcement_signatures_2` each node " +
+		"sends.")
 	line("")
 	rows = nil
 	for _, o := range options {

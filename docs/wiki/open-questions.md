@@ -1,15 +1,15 @@
 ---
 title: Open questions
 type: questions
-updated: 2026-12-09
-sources: [docs/next.md, docs/spec/pq-gossip.md, docs/signatures.md, docs/adr/002-two-phase-signatures.md, docs/adr/003-no-identity-leaf.md, docs/formal/lean/README.md]
+updated: 2026-12-17
+sources: [docs/next.md, docs/spec/pq-gossip.md, docs/signatures.md, docs/delegation.md, docs/adr/002-two-phase-signatures.md, docs/adr/003-no-identity-leaf.md, docs/adr/004-pqc-leaf-proof.md, docs/formal/lean/README.md]
 ---
 
 # Open questions
 
 Every question the repository's documents leave open, with what it blocks and
 where it is discussed. Each entry stands alone so it can be filed as an issue.
-Entries Q1 and Q2 need an owner ruling; the rest are marked by who must
+Entries Q1, Q2, Q20 and Q21 need an owner ruling; the rest are marked by who must
 settle them. The wording of the spec's own table is in
 [Open questions](../spec/pq-gossip.md#open-questions). Placeholders
 (TLV types, message types, feature bits, scheme and suite identifiers) are
@@ -29,9 +29,29 @@ Tracked in [#6](https://github.com/Roasbeef/pq-lightning-gossip/issues/6).
 **Q2. Accept or reject ADR-003.** ADR-003 records the owner's ruling that the
 funding tree has three leaves and no identity leaf, and proposes that the
 announcement reveals the funding keys, a verifier recomputes the root, and the
-funding keys and both nodes sign. Status: proposed. Blocks: the funding-key
-proof and every `channel_announcement_2` size. Discussed in
+funding keys and both nodes sign. Status: proposed. ADR-004 (Q20) amends its
+reveal rule; the ruling that there is no identity leaf is unaffected. Blocks:
+the funding-key proof and every `channel_announcement_2` size. Discussed in
 [ADR-003](../adr/003-no-identity-leaf.md), [handoff](../next.md), step 1.
+
+**Q20. Accept or reject ADR-004.** ADR-004 proposes that the announcement
+reveals only the PQC leaf, as the two SHRINCS funding keys and the hashes of
+the ECC and combined leaves, and that only the SHRINCS funding keys sign, in
+every phase, so that no P-521 funding key is published. The spec follows it.
+Status: proposed. Blocks: the funding-key proof, both announcement messages
+and their sizes. If rejected, the spec returns to ADR-003's proof. Discussed
+in [ADR-004](../adr/004-pqc-leaf-proof.md) and the
+[funding-key proof](concepts/funding-key-proof.md).
+
+**Q21. Whether gossip moves to epoch certificates.** The identity SHRINCS key
+would sign, once an epoch, a certificate naming a short-lived gossip key and
+the node's KEM keys, with leaves chosen from the epoch and the block height
+rather than a stored counter. It would reshape ADR-002's phases, rotate KEM
+keys per epoch, and give an unannounced node a way to prove its keys (Q13).
+Status: analysis, not proposed. Blocks: nothing yet; it would replace parts
+of Q3, Q14, Q15 and Q17 if adopted. Discussed in
+[docs/delegation.md](../delegation.md) and
+[gossip key delegation](concepts/gossip-key-delegation.md).
 
 **Q3. When the P-521 cutover happens, and by what signal.** After the cutover
 phase-two verifiers reject scheme `0x01` from everyone. Until then a verifier
@@ -51,18 +71,16 @@ P-521 signature. Discussed in the spec's assumptions and open questions.
 Tracked in [#8](https://github.com/Roasbeef/pq-lightning-gossip/issues/8).
 
 **Q5. MuSig2 on P-521 (A6).** `KeyAgg`, nonce derivation, and the sizes of
-nonces and partial signatures. Without it the announcement carries one
-P-521 signature per funding key: 271 bytes of funding proof instead of 136,
-and a 1,072-byte `channel_announcement_2` against 937 (computed). The
-separate path still needs `KeyAgg` to check that the two keys form the ECC
-leaf's key. Blocks: the aggregate path and every size that assumes it.
-Discussed in the spec, [funding-key proof](concepts/funding-key-proof.md).
+nonces and partial signatures. Since ADR-004 no gossip message depends on it:
+the announcement carries no P-521 funding signature. The channel's ECC leaf
+still needs it, so it remains open for pq-lightning-channels. Blocks: nothing
+in this repository while ADR-004 stands. Discussed in the spec's assumptions.
 Tracked in [#1](https://github.com/Roasbeef/pq-lightning-gossip/issues/1).
 
-**Q6. How two peers agree on aggregate or separate funding signatures.** PR
-1371 has no separate path, and the nonce TLVs apply only to the aggregate.
-Blocks: negotiation between peers, and `announcement_signatures_2` behaviour.
-Discussed in the spec's `announcement_signatures_2` section.
+**Q6. How two peers agree on aggregate or separate funding signatures.**
+Settled by ADR-004 if it is accepted: there is no P-521 funding signature,
+so nothing to agree on, and the nonce TLVs for the announcement are not sent.
+Reopens if ADR-004 is rejected.
 Tracked in [#1](https://github.com/Roasbeef/pq-lightning-gossip/issues/1).
 
 **Q7. Whether SHRINCS changes before it is final.** The node id commits to a
@@ -75,7 +93,7 @@ Tracked in [#9](https://github.com/Roasbeef/pq-lightning-gossip/issues/9).
 ## Base layer and the channel type
 
 **Q8. The base layer's leaf and branch hashing, leaf versions and witness
-version (A1 to A3), and the channel type's `FundingRoot` (A4).** No BIP text
+version (A1 to A3), and the channel type's PQC script and tree shape (A4).** No BIP text
 exists, and BIP 340, 341 and 360 were recalled, not re-read. Blocks: the exact
 bytes of the leaves, test vectors for the node id and the root computation, and
 the verifier's root check. Owner of A4: pq-lightning-channels. Discussed in
@@ -83,32 +101,35 @@ the verifier's root check. Owner of A4: pq-lightning-channels. Discussed in
 step 4.
 Tracked in [#10](https://github.com/Roasbeef/pq-lightning-gossip/issues/10).
 
-**Q9. Send pq-lightning-channels the `FundingRoot` requirement.** It must
-define the three leaves, their scripts and the tree's shape, computable from
-the two P-521 funding keys and the two SHRINCS funding keys. Its rewritten
+**Q9. Send pq-lightning-channels the funding-tree requirement.** It must
+define the PQC leaf's script and leaf version as a function of the two SHRINCS
+funding keys, and the tree's shape (the ECC leaf one level below the root,
+the PQC and combined leaves under the other child), and reserve announcement
+leaves in each SHRINCS funding key (Q10). Its rewritten
 design was not read; the three-leaf tree and the rule that leaf n of the
 funding key signs commitment number n come from the owner's instruction. Blocks:
 the root check. Discussed in the handoff, step 3.
 Tracked in [#5](https://github.com/Roasbeef/pq-lightning-gossip/issues/5).
 
-**Q10. How a stateful SHRINCS funding key signs an announcement.** The channel
-design has leaf n sign commitment number n with no separate counter, so the
-announcement has no commitment number to sign under. Two options are visible,
-neither chosen: sign with the stateless path once, which with hybrid node
-signatures makes `channel_announcement_2` 14,083 bytes against 4,107 with
-stateful ones; or sign with P-521 funding signatures only (2,519 bytes), which
-leaves no way to announce after the cutover. A third, reserving leaves for
-non-commitment signatures, belongs to pq-lightning-channels. Blocks: SHRINCS
-funding signatures in phase two, and announcements after the cutover. Discussed
-in the spec, [SHRINCS state](concepts/shrincs-state.md).
+**Q10. Which leaves of a SHRINCS funding key sign announcements.** The
+channel design has leaf n sign commitment number n, so an announcement has no
+commitment number to sign under. The spec (under ADR-004) requires leaves the
+channel type reserves for announcements, one per announcement of the key, and
+the stateless path when none is left. pq-lightning-channels owns the layout
+and has reserved none; its closing-leaf layout, a proposal it has not
+adopted, places a chain of leaves near the root that announcement leaves
+could share. With funding signatures from a leaf at depth 2,
+`channel_announcement_2` is 1,871 bytes with P-521 node signatures,
+against 12,297 with stateless funding signatures (computed). Blocks:
+stateful funding signatures, and so small announcements. Discussed in the
+spec, [SHRINCS state](concepts/shrincs-state.md).
 Tracked in [#2](https://github.com/Roasbeef/pq-lightning-gossip/issues/2).
 
-**Q11. Accepting exposure of the ECC leaf's key on announcement.** The
-announcement reveals both P-521 funding keys, so an announced channel's ECC
-leaf key is public from announcement where a force close would show only the
-aggregate. The cost is argued, not measured. An unannounced channel reveals
-nothing. Blocks: the decision whether announced channels accept exposure to a
-P-521 break from that day. Discussed in the spec and
+**Q11. Accepting exposure of the ECC leaf's key on announcement.** Under
+ADR-003 the announcement revealed both P-521 funding keys, so an announced
+channel's ECC leaf key was public from announcement. ADR-004 removes the
+exposure: the announcement reveals no P-521 key. Settled if ADR-004 (Q20) is
+accepted; reopens if it is rejected. Discussed in the spec and
 [security properties](concepts/security-properties.md).
 Tracked in [#3](https://github.com/Roasbeef/pq-lightning-gossip/issues/3).
 

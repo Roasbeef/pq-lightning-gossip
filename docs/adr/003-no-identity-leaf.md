@@ -80,3 +80,13 @@ the node signatures as signature fields makes one rule for every scheme.
 **Funding signatures only, with no node signatures.** Anyone could build an
 output with their own funding keys and announce it under two other nodes'
 ids.
+
+## Addendum, 2026-12-17
+
+[ADR-004](004-pqc-leaf-proof.md), proposed, replaces this record's rule on
+what the announcement reveals and which funding keys sign. Under it the
+announcement carries the two SHRINCS funding keys and the hashes of the
+other two leaves, never a P-521 funding key, and only the SHRINCS funding
+keys sign. The ruling that there is no identity leaf, and that funding keys
+prove control of the output, stands. The spec follows ADR-004. If the owner
+rejects ADR-004, the spec returns to this record's rule.

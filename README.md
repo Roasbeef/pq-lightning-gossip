@@ -35,8 +35,8 @@ has to carry what the verifier needs.
 The spec keeps PR 1371's messages, field layout, block-height timestamps and
 signed-range rule, and changes four things: a node id becomes a hash of an
 identity record that commits to both a P-521 and a SHRINCS key, every
-signature carries a scheme byte, the ownership proof reveals the funding
-tree's leaves instead of using an aggregate key, and `node_announcement_2`
+signature carries a scheme byte, the ownership proof reveals only the
+funding tree's PQC leaf and the SHRINCS funding keys sign it, and `node_announcement_2`
 carries KEM keys for the onion ([pq-sphinx](https://github.com/Roasbeef/pq-sphinx))
 and the transport handshake. The analysis behind the choice of scheme is in
 [docs/signatures.md](docs/signatures.md).
@@ -45,7 +45,8 @@ and the transport handshake. The analysis behind the choice of scheme is in
 node_id          = H_tag("lightning/node_id", identity_record)
 identity_record  = p521_key (67) | shrincs_key (48)
 signature_field  = scheme (1) | signature
-funding_keys_i   = p521_key (67) | shrincs_key (48)
+funding_key_i    = shrincs_key (48)
+pqc_leaf_path    = combined_leaf_hash (32) | ecc_leaf_hash (32)
 ```
 
 ## Two phases, one set of messages
@@ -69,16 +70,24 @@ scheme `0x01` is rejected from everyone, is open.
 
 The funding output's tree has three leaves: an ECC leaf holding the
 aggregate of the two P-521 funding keys, a PQC leaf holding the two SHRINCS
-funding keys as a two-of-two, and a third leaf that needs both. The
-announcement reveals all three by carrying each node's funding keys. A
-verifier recomputes the root with the channel type's `FundingRoot` function
-and compares it with the output on chain, and then the funding keys sign.
-The two node signatures stay, since without them anyone could announce an
-output built from keys they hold under two other nodes' ids. An earlier
-design with an unspendable identity leaf was dropped
-([ADR-003](docs/adr/003-no-identity-leaf.md)). The cost of the chosen design
-is that the announcement makes the ECC leaf's key public from the day of
-announcement.
+funding keys as a two-of-two, and a third leaf that needs both. Either of
+the first two can spend the whole output. The announcement reveals only the
+PQC leaf: each node's SHRINCS funding key, and the hashes of the other two
+leaves. A verifier rebuilds the PQC leaf, hashes up to the root and compares
+it with the output on chain, and then the two SHRINCS funding keys sign,
+each from a leaf of its tree reserved for announcements. No P-521 funding
+key is published, so an announced channel's ECC leaf stays behind a hash
+until it is spent, as an unannounced channel's does
+([ADR-004](docs/adr/004-pqc-leaf-proof.md), proposed, which amends
+[ADR-003](docs/adr/003-no-identity-leaf.md)). The two node signatures stay,
+since without them anyone could announce an output built from keys they
+hold under two other nodes' ids. An earlier design with an unspendable
+identity leaf was dropped (ADR-003).
+
+[docs/delegation.md](docs/delegation.md) explores the next step for the node
+key: an identity key that signs a short-lived gossip key and the KEM keys
+once an epoch, with leaves chosen from the epoch and the block height rather
+than from a counter on disk.
 
 ## What it costs
 
@@ -89,17 +98,17 @@ assumption. Message sizes include the 2-byte type.
 
 | Message | PR 1371 | Phase one: P-521 | SHRINCS stateful | SHRINCS stateless | Hybrid, stateless |
 |---|---:|---:|---:|---:|---:|
-| `channel_announcement_2` | 259 | 937 | 3,705 | 23,657 | 24,059 |
-| `announcement_signatures_2` | 146 | 285 | 1,668 | 11,644 | 11,846 |
+| `channel_announcement_2` | 259 | 1,871 | 3,187 | 23,589 | 23,855 |
+| `announcement_signatures_2` | 146 | 785 | 1,443 | 11,644 | 11,777 |
 | `channel_update_2` | 100 | 170 | 828 | 5,816 | 5,949 |
 | `node_announcement_2`, one ML-KEM-768 key | 148 | 1,497 | 2,155 | 7,143 | 7,276 |
 
-The largest message in the tool's tables is 24,059 bytes against the
+The largest message in the tool's tables is 23,855 bytes against the
 65,535 byte message limit, so nothing blocks SHRINCS on size. Per channel,
 meaning one announcement and two updates, the totals are 459 bytes today,
-1,277 bytes in phase one, 5,361 with stateful SHRINCS and 35,289 with
-stateless SHRINCS. For 50,000 channels that is 23 MB, 64 MB, 268 MB and
-1,764 MB.
+2,211 bytes in phase one, 4,843 with stateful SHRINCS and 35,221 with
+stateless SHRINCS. For 50,000 channels that is 23 MB, 111 MB, 242 MB and
+1,761 MB.
 
 Two mitigations are specified. Most nodes cannot meet the SHRINCS state
 guide's rollback-resistance requirement, so stateless signing is the safe
@@ -108,9 +117,10 @@ node's updates with one signature over a Merkle root: for a node with 100
 channels a stateless update costs 321 bytes batched against 5,816
 unbatched, and a depth-16 stateful node key refreshing every channel daily
 lasts 65,536 days at 1,000 channels batched instead of 65. The tool also
-prices the funding proof by option; with an aggregate P-521 proof and
-stateless SHRINCS funding signatures, `channel_announcement_2` is 14,083
-bytes.
+prices the funding proof by option. The phase-one figures assume each
+SHRINCS funding signature comes from a leaf at depth 2 reserved for
+announcements, an illustrative choice; with stateless funding signatures a
+phase-one `channel_announcement_2` is 12,297 bytes.
 
 ## Use
 
@@ -159,12 +169,12 @@ What that does not give you:
 - No security proof and no formal model of the design's security. The Lean model
   covers encodings only, and the security considerations in the spec are
   arguments in prose.
-- The P-521 signature algorithm is not chosen, and MuSig2 on P-521 does not
-  exist, so the 133 byte signature and the aggregate funding signature are
-  assumptions.
-- A stateful SHRINCS funding key has no defined way to sign an
-  announcement, because the channel design spends leaf n on commitment
-  number n.
+- The P-521 signature algorithm is not chosen, so the 133 byte signature is
+  an assumption. Gossip no longer needs MuSig2 on P-521; the channel's ECC
+  leaf still does.
+- A stateful SHRINCS funding key signs an announcement only from a leaf
+  reserved for announcements, which pq-lightning-channels has not yet
+  defined; until it does, the stateless path is the fallback.
 - The spec's references to BIPs 340, 341 and 360 were written from memory
   and not checked against their text. The discussion on PR 1371 was not
   read, and the spec has not been checked against the current
@@ -172,7 +182,7 @@ What that does not give you:
 - A node that was never announced and is reached by URI has no
   announcement to learn KEM keys from.
 
-[Open questions](docs/wiki/open-questions.md) lists all 19, each with what
+[Open questions](docs/wiki/open-questions.md) lists all 21, each with what
 it blocks. They are tracked as GitHub issues in this repository, linked
 from that page.
 
@@ -184,8 +194,10 @@ from that page.
   and the two-phase plan.
 - [Draft spec](docs/spec/pq-gossip.md): node identity, agile signatures, KEM
   keys, the funding-key proof, the messages, batching, sizes and invoices.
-- [Decision records](docs/adr/README.md): ADR-001 (superseded), ADR-002 and
-  ADR-003.
+- [Decision records](docs/adr/README.md): ADR-001 (superseded), ADR-002,
+  ADR-003 and ADR-004.
+- [Delegated gossip keys](docs/delegation.md): an analysis of epoch
+  certificates for the node key and the KEM keys.
 - [Wiki overview](docs/wiki/overview.md) and the [index](docs/index.md) of
   every document.
 - [Log](docs/log.md): the append-only record of changes and source reads.
@@ -210,8 +222,9 @@ suites decide the KEM keys `node_announcement_2` carries.
 [pq-bolt-noise](https://github.com/Roasbeef/pq-bolt-noise) is the transport
 handshake that uses the same keys.
 [pq-lightning-channels](https://github.com/Roasbeef/pq-lightning-channels)
-is the channel state machine and the funding output, and it must define
-`FundingRoot`, the function the proof recomputes.
+is the channel state machine and the funding output, and it must define the
+PQC leaf's script and the tree's shape, which the proof recomputes, and
+reserve announcement leaves in each SHRINCS funding key.
 
 ## Checks
 

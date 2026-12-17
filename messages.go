@@ -52,10 +52,11 @@ func extraProducers(extra lnwire.ExtraSignedFields) []tlv.RecordProducer {
 
 // ChannelAnnouncement2 announces a channel whose funding output is a tree of
 // scripts. Against PR 1371's message it carries the two nodes' identity
-// records in place of their public keys, both nodes' funding keys so that a
-// verifier can rebuild the leaves, one signature per node in place of a
-// single aggregate, and the funding signatures that prove control of the
-// funding keys.
+// records in place of their public keys, the two SHRINCS funding keys and the
+// path from the PQC leaf they make to the root, so that a verifier can
+// recompute the root without learning the P-521 funding keys, one signature
+// per node in place of a single aggregate, and the two SHRINCS funding
+// signatures that prove control of the funding keys.
 type ChannelAnnouncement2 struct {
 	// ChainHash is the genesis hash of the chain. Absent means mainnet.
 	ChainHash tlv.OptionalRecordT[tlv.TlvType0, [32]byte]
@@ -75,14 +76,18 @@ type ChannelAnnouncement2 struct {
 	// Identity2 is the identity record of the node with the greater id.
 	Identity2 tlv.RecordT[tlv.TlvType10, IdentityRecord]
 
-	// FundingKeys1 is the funding keys of the first node.
-	FundingKeys1 tlv.RecordT[tlv.TlvType12, FundingKeys]
+	// FundingKey1 is the SHRINCS funding key of the first node.
+	FundingKey1 tlv.RecordT[tlv.TlvType12, ShrincsKey]
 
-	// FundingKeys2 is the funding keys of the second node.
-	FundingKeys2 tlv.RecordT[tlv.TlvType14, FundingKeys]
+	// FundingKey2 is the SHRINCS funding key of the second node.
+	FundingKey2 tlv.RecordT[tlv.TlvType14, ShrincsKey]
 
 	// Outpoint is the funding output.
 	Outpoint tlv.RecordT[tlv.TlvType18, lnwire.OutPoint]
+
+	// PQCLeafPath is the sibling hashes on the path from the PQC leaf to
+	// the funding output's root.
+	PQCLeafPath tlv.RecordT[tlv.TlvType20, PQCLeafPath]
 
 	// NodeSignature1 is the first node's signature over the signed range.
 	NodeSignature1 tlv.RecordT[tlv.TlvType240, SigField]
@@ -91,18 +96,13 @@ type ChannelAnnouncement2 struct {
 	// range.
 	NodeSignature2 tlv.RecordT[tlv.TlvType242, SigField]
 
-	// P521FundingSignature is one aggregate P-521 signature of the two
-	// P-521 funding keys, or one signature per key in the order of the
-	// nodes.
-	P521FundingSignature tlv.OptionalRecordT[tlv.TlvType244, SigField]
-
 	// ShrincsFundingSignature1 is a signature under the first node's
 	// SHRINCS funding key.
-	ShrincsFundingSignature1 tlv.OptionalRecordT[tlv.TlvType246, SigField]
+	ShrincsFundingSignature1 tlv.RecordT[tlv.TlvType246, SigField]
 
 	// ShrincsFundingSignature2 is a signature under the second node's
 	// SHRINCS funding key.
-	ShrincsFundingSignature2 tlv.OptionalRecordT[tlv.TlvType248, SigField]
+	ShrincsFundingSignature2 tlv.RecordT[tlv.TlvType248, SigField]
 
 	// ExtraSignedFields holds the unknown records of the signed range,
 	// which the signatures cover.
@@ -115,14 +115,12 @@ type ChannelAnnouncement2 struct {
 func (c *ChannelAnnouncement2) AllRecords() []tlv.Record {
 	producers := []tlv.RecordProducer{
 		&c.ShortChannelID, tu64Record(&c.Capacity), &c.Identity1,
-		&c.Identity2, &c.FundingKeys1, &c.FundingKeys2, &c.Outpoint,
-		&c.NodeSignature1, &c.NodeSignature2,
+		&c.Identity2, &c.FundingKey1, &c.FundingKey2, &c.Outpoint,
+		&c.PQCLeafPath, &c.NodeSignature1, &c.NodeSignature2,
+		&c.ShrincsFundingSignature1, &c.ShrincsFundingSignature2,
 	}
 	lnwire.AddOpt(&producers, c.ChainHash)
 	lnwire.AddOpt(&producers, c.Features)
-	lnwire.AddOpt(&producers, c.P521FundingSignature)
-	lnwire.AddOpt(&producers, c.ShrincsFundingSignature1)
-	lnwire.AddOpt(&producers, c.ShrincsFundingSignature2)
 	producers = append(producers, extraProducers(c.ExtraSignedFields)...)
 
 	return lnwire.ProduceRecordsSorted(producers...)
@@ -142,16 +140,13 @@ func (c *ChannelAnnouncement2) Decode(r io.Reader, _ uint32) error {
 	var (
 		chainHash = c.ChainHash.Zero()
 		features  = c.Features.Zero()
-		p521      = c.P521FundingSignature.Zero()
-		shrincs1  = c.ShrincsFundingSignature1.Zero()
-		shrincs2  = c.ShrincsFundingSignature2.Zero()
 	)
 	typeMap, err := decodeRecords(
 		r, &chainHash, &features, &c.ShortChannelID,
 		tu64Record(&c.Capacity), &c.Identity1, &c.Identity2,
-		&c.FundingKeys1, &c.FundingKeys2, &c.Outpoint,
-		&c.NodeSignature1, &c.NodeSignature2, &p521, &shrincs1,
-		&shrincs2,
+		&c.FundingKey1, &c.FundingKey2, &c.Outpoint, &c.PQCLeafPath,
+		&c.NodeSignature1, &c.NodeSignature2,
+		&c.ShrincsFundingSignature1, &c.ShrincsFundingSignature2,
 	)
 	if err != nil {
 		return err
@@ -160,9 +155,18 @@ func (c *ChannelAnnouncement2) Decode(r io.Reader, _ uint32) error {
 	err = requirePresent(
 		typeMap, c.ShortChannelID.TlvType(), c.Capacity.TlvType(),
 		c.Identity1.TlvType(), c.Identity2.TlvType(),
-		c.FundingKeys1.TlvType(), c.FundingKeys2.TlvType(),
-		c.Outpoint.TlvType(), c.NodeSignature1.TlvType(),
-		c.NodeSignature2.TlvType(),
+		c.FundingKey1.TlvType(), c.FundingKey2.TlvType(),
+		c.Outpoint.TlvType(), c.PQCLeafPath.TlvType(),
+		c.NodeSignature1.TlvType(), c.NodeSignature2.TlvType(),
+		c.ShrincsFundingSignature1.TlvType(),
+		c.ShrincsFundingSignature2.TlvType(),
+	)
+	if err != nil {
+		return err
+	}
+
+	err = requireShrincsScheme(
+		c.ShrincsFundingSignature1.Val, c.ShrincsFundingSignature2.Val,
 	)
 	if err != nil {
 		return err
@@ -170,9 +174,6 @@ func (c *ChannelAnnouncement2) Decode(r io.Reader, _ uint32) error {
 
 	lnwire.SetOptFromMap(typeMap, &c.ChainHash, chainHash)
 	lnwire.SetOptFromMap(typeMap, &c.Features, features)
-	lnwire.SetOptFromMap(typeMap, &c.P521FundingSignature, p521)
-	lnwire.SetOptFromMap(typeMap, &c.ShrincsFundingSignature1, shrincs1)
-	lnwire.SetOptFromMap(typeMap, &c.ShrincsFundingSignature2, shrincs2)
 	c.ExtraSignedFields = lnwire.ExtraSignedFieldsFromTypeMap(typeMap)
 
 	return nil
@@ -187,7 +188,7 @@ func (c *ChannelAnnouncement2) MsgType() lnwire.MessageType {
 
 // AnnounceSignatures2 is what one channel peer sends the other so that the
 // two can build the channel's announcement: its node signature over the
-// announcement, and its share of the funding signatures.
+// announcement, and its signature under its own SHRINCS funding key.
 type AnnounceSignatures2 struct {
 	// ChannelID identifies the channel between the two peers.
 	ChannelID tlv.RecordT[tlv.TlvType0, lnwire.ChannelID]
@@ -201,13 +202,9 @@ type AnnounceSignatures2 struct {
 	// FundingTxID is the funding transaction the signatures are for.
 	FundingTxID tlv.RecordT[tlv.TlvType6, [32]byte]
 
-	// P521FundingSignature is the sender's partial signature of the P-521
-	// aggregate, or its signature under its own P-521 funding key.
-	P521FundingSignature tlv.OptionalRecordT[tlv.TlvType8, SigField]
-
 	// ShrincsFundingSignature is the sender's signature under its SHRINCS
 	// funding key.
-	ShrincsFundingSignature tlv.OptionalRecordT[tlv.TlvType10, SigField]
+	ShrincsFundingSignature tlv.RecordT[tlv.TlvType10, SigField]
 
 	// ExtraSignedFields holds the unknown records of the signed range.
 	lnwire.ExtraSignedFields
@@ -219,10 +216,8 @@ type AnnounceSignatures2 struct {
 func (a *AnnounceSignatures2) AllRecords() []tlv.Record {
 	producers := []tlv.RecordProducer{
 		&a.ChannelID, &a.ShortChannelID, &a.NodeSignature,
-		&a.FundingTxID,
+		&a.FundingTxID, &a.ShrincsFundingSignature,
 	}
-	lnwire.AddOpt(&producers, a.P521FundingSignature)
-	lnwire.AddOpt(&producers, a.ShrincsFundingSignature)
 	producers = append(producers, extraProducers(a.ExtraSignedFields)...)
 
 	return lnwire.ProduceRecordsSorted(producers...)
@@ -239,13 +234,9 @@ func (a *AnnounceSignatures2) Encode(w *bytes.Buffer, _ uint32) error {
 //
 // NOTE: this is part of the lnwire.Message interface.
 func (a *AnnounceSignatures2) Decode(r io.Reader, _ uint32) error {
-	var (
-		p521    = a.P521FundingSignature.Zero()
-		shrincs = a.ShrincsFundingSignature.Zero()
-	)
 	typeMap, err := decodeRecords(
 		r, &a.ChannelID, &a.ShortChannelID, &a.NodeSignature,
-		&a.FundingTxID, &p521, &shrincs,
+		&a.FundingTxID, &a.ShrincsFundingSignature,
 	)
 	if err != nil {
 		return err
@@ -254,13 +245,17 @@ func (a *AnnounceSignatures2) Decode(r io.Reader, _ uint32) error {
 	err = requirePresent(
 		typeMap, a.ChannelID.TlvType(), a.ShortChannelID.TlvType(),
 		a.NodeSignature.TlvType(), a.FundingTxID.TlvType(),
+		a.ShrincsFundingSignature.TlvType(),
 	)
 	if err != nil {
 		return err
 	}
 
-	lnwire.SetOptFromMap(typeMap, &a.P521FundingSignature, p521)
-	lnwire.SetOptFromMap(typeMap, &a.ShrincsFundingSignature, shrincs)
+	err = requireShrincsScheme(a.ShrincsFundingSignature.Val)
+	if err != nil {
+		return err
+	}
+
 	a.ExtraSignedFields = lnwire.ExtraSignedFieldsFromTypeMap(typeMap)
 
 	return nil

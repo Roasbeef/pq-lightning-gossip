@@ -1,5 +1,10 @@
 # Current handoff
 
+Revised 2026-12-17 for ADR-004 (the funding proof reveals only the PQC leaf)
+and the delegation analysis, on branch `pq-funding-proof`. The sections
+below that this changed are rewritten; the rest stands as written on
+2026-12-09.
+
 Updated 2026-12-09 by a lint pass over every document, against `main` at
 `1648b34` (the merge of the Lean model, pull request 17). The draft was first
 written 2026-12-07; the two owner rulings of that day, the wiki layer, the
@@ -36,7 +41,7 @@ no gossip logic), and nothing about the design's security is proven. See
   most 4, SHRINCS at most 4 in phase two). The headline theorems depend only
   on `propext`, `Classical.choice` and `Quot.sound`. It covers encodings
   only: no hash, no P-521, no SHRINCS, so nothing about signatures, node ids
-  or `FundingRoot`, and nothing about the design's security. `make lean`
+  or the root computation, and nothing about the design's security. `make lean`
   took about 15 seconds on a clean build and is not part of `make check`.
 - [`cmd/gossipsize`](wiki/implementation/size-tool.md): prints every size
   table in the spec, each size the length of a message that was built and
@@ -68,6 +73,8 @@ in the README's table.
 ## Proposed, for the owner to rule on
 
 These are proposals, not rulings. Each has an ADR except the last.
+[docs/delegation.md](delegation.md), an analysis of epoch certificates for
+the node key and the KEM keys, is not proposed and has no ADR.
 
 - A node id is a 32-byte hash of an identity record holding the P-521 key
   and the SHRINCS key, both committed from the node's creation (ADR-002).
@@ -75,9 +82,13 @@ These are proposals, not rulings. Each has an ADR except the last.
   the P-521 half first so that phase-one verifiers can check it (ADR-002).
 - A phase-two verifier that has accepted a SHRINCS-bearing message from a
   node ignores that node's P-521-only messages (ADR-002).
-- A channel announcement reveals the funding tree's three leaves as the two
-  nodes' funding keys, a verifier recomputes the root, and the funding keys
-  and the two nodes sign (ADR-003, recording the owner's ruling).
+- There is no identity leaf, and funding keys prove control of the output
+  (ADR-003, recording the owner's ruling).
+- A channel announcement reveals only the PQC leaf, as the two SHRINCS
+  funding keys and the hashes of the ECC and combined leaves; a verifier
+  recomputes the root, and the two SHRINCS funding keys and the two nodes
+  sign, in every phase. No P-521 funding key is published (ADR-004, which
+  amends ADR-003's reveal rule; the spec follows it).
 - Batching of `channel_update_2` is recommended for phase two, with
   verification specified from phase one.
 
@@ -103,17 +114,16 @@ with what it blocks. The ones that block the most:
 
 - The P-521 signature algorithm and encoding. Every phase-one size assumes
   133 bytes.
-- MuSig2 on P-521. The proof's aggregate form, its sizes and the nonce
-  messages assume it. Without it the announcement carries separate funding
-  signatures, which the spec sizes.
-- The state a stateful SHRINCS funding signature spends. The channel design
-  has leaf n of the funding key sign commitment number n, so the
-  announcement has no commitment number to sign under. The spec sizes the
-  stateless path and a P-521-only funding proof and settles neither.
-- What the announcement reveals: both P-521 funding keys, so the ECC leaf's
-  key, are public from the day of announcement.
+- Which leaves of a SHRINCS funding key sign announcements. The spec now
+  requires leaves the channel type reserves for announcements, and the
+  stateless path when none is left; pq-lightning-channels has reserved none.
+- Whether ADR-004 is accepted. MuSig2 on P-521 and the exposure of the ECC
+  leaf's key no longer block gossip under it, and both return if it is
+  rejected.
+- Whether gossip moves to epoch certificates ([docs/delegation.md](delegation.md)).
 - The base layer's leaf and branch hashing, leaf versions and witness
-  version (assumptions A1 to A3) and the channel type's `FundingRoot` (A4).
+  version (assumptions A1 to A3) and the channel type's PQC script and tree
+  shape (A4).
 - Whether SHRINCS changes before it is final. The node id commits to a
   SHRINCS key from phase one, so a change would force new node ids.
 - When the P-521 cutover happens.
@@ -121,11 +131,12 @@ with what it blocks. The ones that block the most:
 
 ## Requirements this puts on other repositories
 
-pq-lightning-channels must define `FundingRoot`: the three leaves, their
-scripts and the tree's shape, computable from the two P-521 funding keys and
-the two SHRINCS funding keys (assumption A4). It must also say how a
-stateful SHRINCS funding key signs an announcement, which is the open
-question above. The requirement to carry an identity leaf, a salt and the
+pq-lightning-channels must define the PQC leaf's script and leaf version as a
+function of the two SHRINCS funding keys, and the tree's shape (assumption
+A4), and reserve leaves in each SHRINCS funding key for announcements, one
+per announcement of the key, apart from the commitment leaves. Its
+closing-leaf layout (a proposal there, issue 37) places a chain of leaves
+near the root that announcement leaves could share. The requirement to carry an identity leaf, a salt and the
 identity records is withdrawn. That repository was being rewritten when this
 was written, and its new text was not read.
 
@@ -139,7 +150,7 @@ pq-sphinx must assign suite identifiers, which `kem_keys` uses.
   rule that leaf n signs commitment number n are taken from the owner's
   instruction.
 - The Lean model has no SHA-256, P-521 or SHRINCS, and does not check
-  signatures, node ids, the order of node ids, `FundingRoot`, the batch root
+  signatures, node ids, the order of node ids, the funding root computation, the batch root
   fold, the suite lengths of `kem_keys` or UTF-8 of the alias. The
   verification counts are a transcription of the spec's verifier rules, not
   of an implementation.
@@ -148,8 +159,6 @@ pq-sphinx must assign suite identifiers, which `kem_keys` uses.
 - How gossip queries name a `channel_update_batch` is not specified.
 - Whether these messages keep PR 1371's message types behind a feature bit
   or take new ones is not decided.
-- How two peers agree on the aggregate or the separate P-521 funding
-  signatures, since PR 1371 has no separate path.
 - How a legacy `node_announcement`'s TLV is tied to an identity record's
   node id.
 - Signing times were not measured.
@@ -161,14 +170,19 @@ pq-sphinx must assign suite identifiers, which `kem_keys` uses.
    `make lean`. Exit: the spec states each rule and the model's table in
    `docs/formal/lean/README.md` agrees with it.
 
-1. Owner rulings on ADR-002 and ADR-003. Exit: each ADR's status says
+1. Owner rulings on ADR-002 and ADR-003 (ADR-003 as amended by ADR-004). Exit: each ADR's status says
    accepted or rejected, with a dated note.
-2. Settle the three open points the removal of the leaf exposed: MuSig2 on
-   P-521, the stateful funding signature, and the exposure of the ECC leaf's
-   key. Exit: each has a ruling and the spec's open-question row is
-   replaced by the rule.
-3. Send pq-lightning-channels the `FundingRoot` requirement. Exit: its
-   document defines the three leaves in a form the verifier can compute.
+2. Owner ruling on ADR-004. Exit: its status says accepted or rejected; if
+   rejected, the spec, the Go encoding, the Lean model and the size tables
+   return to ADR-003's proof together.
+3. Send pq-lightning-channels the requirement: the PQC leaf in a form the
+   verifier can compute, and reserved announcement leaves. Exit: its
+   document defines both.
+3a. Check whether SHRINCS lets a signer derive its randomizer from the key
+   and message, which the delegation analysis depends on, then decide
+   whether to propose epoch certificates. Exit: a source read and logged,
+   and either an ADR or a dated note in `docs/delegation.md` that it is not
+   pursued.
 4. When the base layer publishes BIP text, replace assumptions A1 to A6
    with citations and write test vectors for the node id and the root
    computation. Exit: a vectors file and a check that recomputes it.

@@ -192,3 +192,47 @@ refuses it for every message and for the identity record, and
 `TestUnknownTypes` fails when that check is disabled (run once, by the planner).
 It also found seven optional fields the round-trip test never set, which the
 generators now draw.
+
+## [2026-12-17] change | The funding proof reveals only the PQC leaf (ADR-004), and a delegation analysis
+
+ADR-004, proposed, amends ADR-003's reveal rule. `channel_announcement_2`
+now carries each node's SHRINCS funding key (type 12 and 14, 48 bytes each)
+and a new `pqc_leaf_path` (type 20, 64 bytes: the hashes of the combined
+leaf and the ECC leaf), and no P-521 funding key. The P-521 funding
+signature (type 244, and type 8 of `announcement_signatures_2`) is removed,
+and the SHRINCS funding signatures (246, 248, and type 10) are required in
+every phase, so a phase-one verifier verifies SHRINCS for them. Gossip no
+longer depends on MuSig2 for P-521 (A6), and an announced channel's ECC leaf
+key is no longer published, which was Q11. The spec requires a leaf of each
+SHRINCS funding key reserved for announcements, or the stateless path, a new
+requirement on pq-lightning-channels (Q10). The spec fixes one decoding rule
+from issue 18: a funding signature field with a scheme other than `0x02` is
+invalid; the P-521 contribution's length (rule 4) is moot.
+
+Changed together: the spec (overview, A3, A4, A6, the phase rules, the
+funding-key proof, both announcement messages, the Sizes prose, security
+considerations, open questions), the Go encoding and its tests (including a
+test for each new length and scheme check, each run once with the check
+disabled and seen to fail), `cmd/gossipsize`, the Lean model (fields,
+messages, length theorems, `#guard` sizes, negative checks, verification
+bounds), and the pasted size tables. Measured by `cmd/gossipsize` with
+funding signatures from a leaf at depth 2, an illustrative choice: a
+phase-one `channel_announcement_2` is 1,871 bytes, against 937 under ADR-003
+with the P-521 aggregate, and 12,297 with stateless funding signatures; per
+channel, 2,211 bytes in phase one against 1,277. Documents updated:
+`README.md`, `docs/next.md`, `docs/signatures.md` (dated addendum and three
+sentences), ADR-003 (dated addendum), the ADR index, `docs/index.md`, and
+the wiki pages for the funding-key proof, security properties, base-layer
+assumptions, open questions (Q5, Q6, Q8 to Q11 rewritten, Q20 and Q21
+added), sibling repositories, BOLT 7 and BOLT 1, the wire encoding and the
+size tool.
+
+Added `docs/delegation.md`, an analysis, not a proposal: an identity SHRINCS
+key that signs, once an epoch, a certificate naming a short-lived gossip key
+and the KEM keys, with each leaf chosen from the epoch or the block height
+rather than a stored counter, and what a zero-knowledge ownership proof
+would need. HSS, XMSS^MT, the BCS transform's quantum random oracle proof,
+ML-DSA and a Delving post on zero-knowledge announcements are recalled, not
+re-read, and say so where used. Whether SHRINCS permits a deterministic
+randomizer was not checked. A concept page, `gossip-key-delegation.md`,
+summarizes it.
