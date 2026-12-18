@@ -106,6 +106,14 @@ two funding signatures can be one MuSig2 aggregate, if MuSig2 on P-521 is
 ever specified. This is specified in
 [the spec](spec/pq-gossip.md#the-funding-key-proof).
 
+Addendum, 2026-12-17: [ADR-004](adr/004-pqc-leaf-proof.md), accepted on 2026-12-18,
+changes this. The announcement reveals only the PQC leaf, as the two SHRINCS
+funding keys and the hashes of the other two leaves, and only the SHRINCS
+funding keys sign, in every phase, from leaves reserved for announcements.
+No P-521 funding key is published and no MuSig2 aggregate is used for
+gossip. Still four signatures: two node signatures and two SHRINCS funding
+signatures.
+
 *Batched `channel_update` signing, and stateless signing for the node
 key.* An earlier version of this note recommended stateful signing for the
 node key, on the grounds that a routing node already keeps a database that
@@ -222,11 +230,12 @@ the traffic was sent. Breaking the signature afterwards does not help to
 decrypt. Phase one also keeps the identity design: a node id is a hash of
 both keys, so the binding from a node to its SHRINCS key exists from the
 first day and cannot be forged by breaking P-521. And it keeps the
-ownership proof's shape: the same funding keys are revealed, and phase two
-adds SHRINCS signatures by them without changing the message.
+ownership proof's shape: under ADR-004 the SHRINCS funding keys sign the
+announcement from phase one, so phase two changes only the node signatures.
 
 **What phase one gives up.** Gossip in phase one has no post-quantum
-authentication. Every gossip signature is a P-521 signature, so its
+authentication of nodes. Every node signature is a P-521 signature (the
+funding signatures of an announcement are SHRINCS under ADR-004), so its
 authenticity lasts exactly as long as P-521 does. An attacker who can
 forge P-521 signatures, by a quantum computer or by classical cryptanalysis,
 can, for every node that still signs with P-521 alone:
@@ -251,7 +260,8 @@ same attacker by another route: the channel's ECC leaf is a P-521 MuSig2
 key, so whoever can forge P-521 signatures can spend the funding output
 through it until ECC leaves are disabled. That is the base layer's trade,
 not gossip's, and it means phase-one gossip is not the weakest link for
-funds.
+funds. Under ADR-004 gossip does not publish that key: it stays behind a
+hash until the output is spent, as for an unannounced channel.
 
 **Why that may be acceptable for a time.** The forgeries above are attacks
 on routing and on availability, not on balances. They need P-521 to be
@@ -322,10 +332,11 @@ this note had not read changed the following.
 
 ## Open questions
 
-The ownership proof is specified in the spec as the funding keys' signatures
-over the revealed leaves, with three questions left open there: MuSig2 on
-P-521, the state a SHRINCS funding signature spends, and what the
-announcement reveals. `channel_update` batching is specified as an optional
+The ownership proof is specified in the spec as the SHRINCS funding keys'
+signatures over the revealed PQC leaf (ADR-004), with one question left open
+there: which leaves of a SHRINCS funding key are reserved for announcements.
+[docs/delegation.md](delegation.md) explores delegating the node key's
+signing to a short-lived gossip key. `channel_update` batching is specified as an optional
 extension. The questions still open from this note:
 
 - How long a node may stay on the stateless path before it should rotate

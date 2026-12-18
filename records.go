@@ -30,12 +30,14 @@ const (
 	// identity record.
 	NodeIDSize = 32
 
-	// FundingKeysSize is the length of one node's funding keys in
-	// channel_announcement_2.
-	FundingKeysSize = P521KeySize + ShrincsKeySize
-
-	// HashSize is the length of one hash of a batch proof's path.
+	// HashSize is the length of one hash of a batch proof's path or of
+	// the PQC leaf's path.
 	HashSize = sha256.Size
+
+	// PQCLeafPathSize is the length of the pqc_leaf_path record of
+	// channel_announcement_2: the two sibling hashes from the PQC leaf to
+	// the funding output's root.
+	PQCLeafPathSize = 2 * HashSize
 )
 
 // ErrRecord is returned when a record's value does not have the form the spec
@@ -246,42 +248,48 @@ func (i *IdentityRecord) Record() tlv.Record {
 	return tlv.MakeDynamicRecord(0, nil, size, encode, decode)
 }
 
-// FundingKeys is one node's funding keys for a channel: the P-521 key and the
-// SHRINCS key of its two leaves, in a fixed layout with no framing.
-type FundingKeys struct {
-	// P521 is the node's P-521 funding key.
-	P521 P521Key
+// PQCLeafPath is the pqc_leaf_path record of channel_announcement_2: the
+// sibling hashes on the path from the funding output's PQC leaf to its root,
+// nearest first. With the two SHRINCS funding keys, which make the PQC leaf,
+// they let a verifier recompute the root without learning the P-521 funding
+// keys, which stay behind ECCLeafHash.
+type PQCLeafPath struct {
+	// CombinedLeafHash is the hash of the leaf that needs both kinds of
+	// key, the PQC leaf's sibling.
+	CombinedLeafHash [HashSize]byte
 
-	// Shrincs is the node's SHRINCS funding key.
-	Shrincs ShrincsKey
+	// ECCLeafHash is the hash of the ECC leaf, the sibling of the branch
+	// that holds the other two leaves.
+	ECCLeafHash [HashSize]byte
 }
 
-// Record returns the keys' TLV record.
-func (f *FundingKeys) Record() tlv.Record {
+// Record returns the path's TLV record. Its value is exactly
+// PQCLeafPathSize bytes.
+func (p *PQCLeafPath) Record() tlv.Record {
 	encode := func(w io.Writer, _ interface{}, _ *[8]byte) error {
-		if _, err := w.Write(f.P521[:]); err != nil {
+		if _, err := w.Write(p.CombinedLeafHash[:]); err != nil {
 			return err
 		}
-		_, err := w.Write(f.Shrincs[:])
+		_, err := w.Write(p.ECCLeafHash[:])
 
 		return err
 	}
 	decode := func(r io.Reader, _ interface{}, _ *[8]byte,
 		l uint64) error {
 
-		if l != FundingKeysSize {
-			return fmt.Errorf("%w: funding keys of %d bytes",
+		if l != PQCLeafPathSize {
+			return fmt.Errorf("%w: PQC leaf path of %d bytes",
 				ErrRecord, l)
 		}
-		if _, err := io.ReadFull(r, f.P521[:]); err != nil {
+		if _, err := io.ReadFull(r, p.CombinedLeafHash[:]); err != nil {
 			return err
 		}
-		_, err := io.ReadFull(r, f.Shrincs[:])
+		_, err := io.ReadFull(r, p.ECCLeafHash[:])
 
 		return err
 	}
 
-	return tlv.MakeStaticRecord(0, nil, FundingKeysSize, encode, decode)
+	return tlv.MakeStaticRecord(0, nil, PQCLeafPathSize, encode, decode)
 }
 
 const (
@@ -533,6 +541,20 @@ func requirePresent(typeMap tlv.TypeMap, required ...tlv.Type) error {
 		if _, ok := typeMap[typ]; !ok {
 			return fmt.Errorf("%w: required type %d is missing",
 				ErrRecord, typ)
+		}
+	}
+
+	return nil
+}
+
+// requireShrincsScheme returns an error if a funding signature field is not
+// under SchemeShrincs. The funding signatures prove control of the SHRINCS
+// funding keys, so the spec makes any other scheme byte invalid.
+func requireShrincsScheme(fields ...SigField) error {
+	for _, field := range fields {
+		if field.Scheme != SchemeShrincs {
+			return fmt.Errorf("%w: funding signature under scheme "+
+				"%#x", ErrRecord, byte(field.Scheme))
 		}
 	}
 

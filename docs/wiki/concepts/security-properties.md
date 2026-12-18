@@ -1,8 +1,8 @@
 ---
 title: Security properties
 type: concept
-updated: 2026-12-07
-sources: [docs/spec/pq-gossip.md, docs/signatures.md, docs/adr/002-two-phase-signatures.md, docs/adr/003-no-identity-leaf.md]
+updated: 2026-12-18
+sources: [docs/spec/pq-gossip.md, docs/signatures.md, docs/adr/002-two-phase-signatures.md, docs/adr/003-no-identity-leaf.md, docs/adr/004-pqc-leaf-proof.md]
 ---
 
 # Security properties
@@ -18,9 +18,9 @@ prose in the cited documents.
 |---|---|---|
 | The node id binding to a SHRINCS key cannot be forged by breaking P-521 | It is a hash; changing it needs a second record with the same SHA-256 | [Node identity](node-identity.md) |
 | A hybrid cannot be stripped to P-521 alone | The scheme byte is inside the signed digest | [Signature field](signature-field.md) |
-| Phase-one gossip has no post-quantum authentication | Every signature is P-521 | [Phases and cutover](phases-and-cutover.md) |
+| Phase-one gossip has no post-quantum authentication of nodes | Every node signature is P-521; only the funding signatures are SHRINCS | [Phases and cutover](phases-and-cutover.md) |
 | A P-521 forger cannot spend funds through gossip | Gossip authorizes no transaction and identity keys are never funding keys | `docs/signatures.md` |
-| An announced channel's ECC leaf key is public from announcement | The announcement reveals all three leaves | [Funding-key proof](funding-key-proof.md) |
+| An announcement publishes no P-521 funding key, so an announced channel's ECC leaf key stays behind a hash until a spend (ADR-004, accepted) | Only the PQC leaf is revealed; the ECC and combined leaves are given as hashes. Rests on the preimage resistance of the leaf hashes. Under ADR-003 all three leaves were revealed | [Funding-key proof](funding-key-proof.md) |
 | A stateful counter reuse allows forgery under that key | The SHRINCS rule | [SHRINCS state](shrincs-state.md) |
 | Verification cost is a denial-of-service surface | Up to 2,792 compressions for a stateless check; receivers check cheap things first | spec, Security considerations |
 

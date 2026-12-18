@@ -7,11 +7,12 @@ generic theorems of `Schema.lean` apply to it.
 
 Fields are PR 1371's, at the head the spec cites, with the spec's
 changes. A field the spec or PR 1371 makes required is a plain field; an
-optional one is an `Option`. Two rules of the spec are made structural so
-that a decoded value cannot break them: `channel_update_2` carries exactly
-one of `signature` and `batch_proof` (the `Auth` type), and
-`channel_announcement_2` carries both SHRINCS funding signatures or
-neither (an `Option` of a pair). A field with a default in PR 1371 is
+optional one is an `Option`. So the two SHRINCS funding signatures of
+`channel_announcement_2`, and the one of `announcement_signatures_2`, are
+plain fields: a message without them does not decode. One rule of the spec
+is made structural so that a decoded value cannot break it:
+`channel_update_2` carries exactly one of `signature` and `batch_proof`
+(the `Auth` type). A field with a default in PR 1371 is
 kept as sent: an absent field and a field holding its default are
 different values here, as they are different bytes on the wire.
 
@@ -296,33 +297,31 @@ structure AnnouncementSignatures2 where
   scid : Vec 8
   nodeSignature : SigField
   fundingTxid : Vec 32
-  p521Funding : Option P521Contribution
-  shrincsFunding : Option Bytes
+  shrincsFunding : Bytes
 
 namespace AnnouncementSignatures2
 
 def toRecs (m : AnnouncementSignatures2) : List Rec :=
   put? 0 (fixed 32) (some m.channelId) ++ put? 2 (fixed 8) (some m.scid) ++
   put? 4 sigField (some m.nodeSignature) ++ put? 6 (fixed 32) (some m.fundingTxid) ++
-  put? 8 p521Contribution m.p521Funding ++ put? 10 shrincsFundingCodec m.shrincsFunding
+  put? 10 shrincsFundingCodec (some m.shrincsFunding)
 
 def ofRecs (rs : List Rec) : Option AnnouncementSignatures2 := do
   let r0 ← field? 0 (fixed 32) rs
   let r2 ← field? 2 (fixed 8) r0.2
   let r4 ← field? 4 sigField r2.2
   let r6 ← field? 6 (fixed 32) r4.2
-  let r8 ← field? 8 p521Contribution r6.2
-  let r10 ← field? 10 shrincsFundingCodec r8.2
+  let r10 ← field? 10 shrincsFundingCodec r6.2
   if r10.2 = [] then
-    match r0.1, r2.1, r4.1, r6.1 with
-    | some a, some b, some c, some d => some ⟨a, b, c, d, r8.1, r10.1⟩
-    | _, _, _, _ => none
+    match r0.1, r2.1, r4.1, r6.1, r10.1 with
+    | some a, some b, some c, some d, some e => some ⟨a, b, c, d, e⟩
+    | _, _, _, _, _ => none
   else none
 
 def codec : MsgCodec AnnouncementSignatures2 where
   msgType := 260
   msgType_lt := by decide
-  types := [0] ++ [2] ++ [4] ++ [6] ++ [8] ++ [10]
+  types := [0] ++ [2] ++ [4] ++ [6] ++ [10]
   types_sorted := by decide
   types_lt := by simp [bigsizeBound]
   toRecs := toRecs
@@ -338,14 +337,14 @@ def codec : MsgCodec AnnouncementSignatures2 where
     simp
   toRecs_ofRecs rs m h := by
     simp only [ofRecs, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-    obtain ⟨r0, h0, r2, h2, r4, h4, r6, h6, r8, h8, r10, h10, h⟩ := h
+    obtain ⟨r0, h0, r2, h2, r4, h4, r6, h6, r10, h10, h⟩ := h
     split at h
     · rename_i hnil
       split at h
-      · rename_i a b c d ha hb hc hd
+      · rename_i a b c d e ha hb hc hd he
         cases h
-        rw [field?_some h0, field?_some h2, field?_some h4, field?_some h6, field?_some h8,
-          field?_some h10, hnil, ha, hb, hc, hd]
+        rw [field?_some h0, field?_some h2, field?_some h4, field?_some h6,
+          field?_some h10, hnil, ha, hb, hc, hd, he]
         simp [toRecs, List.append_assoc]
       · cases h
     · cases h
@@ -354,17 +353,9 @@ end AnnouncementSignatures2
 
 /-! ## `channel_announcement_2` -/
 
-/-- Reads back the SHRINCS funding pair: both records or neither. -/
-def pairOf : Option Bytes → Option Bytes → Option (Option (Bytes × Bytes))
-  | some a, some b => some (some (a, b))
-  | none, none => some none
-  | _, _ => none
-
-theorem pairOf_some {a b : Option Bytes} {x : Option (Bytes × Bytes)}
-    (h : pairOf a b = some x) : x.map Prod.fst = a ∧ x.map Prod.snd = b := by
-  cases a <;> cases b <;> simp [pairOf] at h <;> subst h <;> simp
-
-/-- `channel_announcement_2`, type 267. -/
+/-- `channel_announcement_2`, type 267. The funding proof is the two
+SHRINCS funding keys, the path from the PQC leaf they make to the root,
+and one SHRINCS funding signature per node. -/
 structure ChannelAnnouncement2 where
   chainHash : Option (Vec 32)
   features : Option Bytes
@@ -372,13 +363,14 @@ structure ChannelAnnouncement2 where
   capacitySatoshis : U 8
   identity1 : IdentityRecord
   identity2 : IdentityRecord
-  fundingKeys1 : Vec 67 × Vec 48
-  fundingKeys2 : Vec 67 × Vec 48
+  fundingKey1 : Vec 48
+  fundingKey2 : Vec 48
   outpoint : Vec 32 × U 2
+  pqcLeafPath : Vec 32 × Vec 32
   nodeSignature1 : SigField
   nodeSignature2 : SigField
-  p521Funding : Option FundingP521
-  shrincsFunding : Option (Bytes × Bytes)
+  shrincsFunding1 : Bytes
+  shrincsFunding2 : Bytes
 
 namespace ChannelAnnouncement2
 
@@ -386,12 +378,11 @@ def toRecs (m : ChannelAnnouncement2) : List Rec :=
   put? 0 (fixed 32) m.chainHash ++ put? 2 Codec.raw m.features ++
   put? 4 (fixed 8) (some m.scid) ++ put? 6 (Codec.tu 8) (some m.capacitySatoshis) ++
   put? 8 identityRecord (some m.identity1) ++ put? 10 identityRecord (some m.identity2) ++
-  put? 12 fundingKeys (some m.fundingKeys1) ++ put? 14 fundingKeys (some m.fundingKeys2) ++
-  put? 18 outpointCodec (some m.outpoint) ++
+  put? 12 (fixed 48) (some m.fundingKey1) ++ put? 14 (fixed 48) (some m.fundingKey2) ++
+  put? 18 outpointCodec (some m.outpoint) ++ put? 20 pqcLeafPathCodec (some m.pqcLeafPath) ++
   put? 240 sigField (some m.nodeSignature1) ++ put? 242 sigField (some m.nodeSignature2) ++
-  put? 244 fundingP521 m.p521Funding ++
-  put? 246 shrincsFundingCodec (m.shrincsFunding.map Prod.fst) ++
-  put? 248 shrincsFundingCodec (m.shrincsFunding.map Prod.snd)
+  put? 246 shrincsFundingCodec (some m.shrincsFunding1) ++
+  put? 248 shrincsFundingCodec (some m.shrincsFunding2)
 
 def ofRecs (rs : List Rec) : Option ChannelAnnouncement2 := do
   let r0 ← field? 0 (fixed 32) rs
@@ -400,27 +391,28 @@ def ofRecs (rs : List Rec) : Option ChannelAnnouncement2 := do
   let r6 ← field? 6 (Codec.tu 8) r4.2
   let r8 ← field? 8 identityRecord r6.2
   let r10 ← field? 10 identityRecord r8.2
-  let r12 ← field? 12 fundingKeys r10.2
-  let r14 ← field? 14 fundingKeys r12.2
+  let r12 ← field? 12 (fixed 48) r10.2
+  let r14 ← field? 14 (fixed 48) r12.2
   let r18 ← field? 18 outpointCodec r14.2
-  let r240 ← field? 240 sigField r18.2
+  let r20 ← field? 20 pqcLeafPathCodec r18.2
+  let r240 ← field? 240 sigField r20.2
   let r242 ← field? 242 sigField r240.2
-  let r244 ← field? 244 fundingP521 r242.2
-  let r246 ← field? 246 shrincsFundingCodec r244.2
+  let r246 ← field? 246 shrincsFundingCodec r242.2
   let r248 ← field? 248 shrincsFundingCodec r246.2
   if r248.2 = [] then
-    match r4.1, r6.1, r8.1, r10.1, r12.1, r14.1, r18.1, r240.1, r242.1,
-        pairOf r246.1 r248.1 with
-    | some a, some b, some c, some d, some e, some f, some g, some i, some j, some k =>
-      some ⟨r0.1, r2.1, a, b, c, d, e, f, g, i, j, r244.1, k⟩
-    | _, _, _, _, _, _, _, _, _, _ => none
+    match r4.1, r6.1, r8.1, r10.1, r12.1, r14.1, r18.1, r20.1, r240.1, r242.1,
+        r246.1, r248.1 with
+    | some a, some b, some c, some d, some e, some f, some g, some i, some j, some k,
+        some l, some n =>
+      some ⟨r0.1, r2.1, a, b, c, d, e, f, g, i, j, k, l, n⟩
+    | _, _, _, _, _, _, _, _, _, _, _, _ => none
   else none
 
 def codec : MsgCodec ChannelAnnouncement2 where
   msgType := 267
   msgType_lt := by decide
-  types := [0] ++ [2] ++ [4] ++ [6] ++ [8] ++ [10] ++ [12] ++ [14] ++ [18] ++ [240] ++
-    [242] ++ [244] ++ [246] ++ [248]
+  types := [0] ++ [2] ++ [4] ++ [6] ++ [8] ++ [10] ++ [12] ++ [14] ++ [18] ++ [20] ++
+    [240] ++ [242] ++ [246] ++ [248]
   types_sorted := by decide
   types_lt := by simp [bigsizeBound]
   toRecs := toRecs
@@ -430,27 +422,24 @@ def codec : MsgCodec ChannelAnnouncement2 where
     repeat' apply List.Sublist.append
     all_goals exact put?_sub _ _
   ofRecs_toRecs m := by
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, sf⟩ := m
-    cases sf <;>
-    · simp only [ofRecs, toRecs, List.append_assoc, Option.map, Option.bind_eq_bind]
-      repeat (rw [field?_put _ _ _ _ (by simp)]; simp only [Option.bind_some])
-      rw [field?_put_nil]
-      simp [pairOf]
+    simp only [ofRecs, toRecs, List.append_assoc, Option.bind_eq_bind]
+    repeat (rw [field?_put _ _ _ _ (by simp)]; simp only [Option.bind_some])
+    rw [field?_put_nil]
+    simp
   toRecs_ofRecs rs m h := by
     simp only [ofRecs, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
     obtain ⟨r0, h0, r2, h2, r4, h4, r6, h6, r8, h8, r10, h10, r12, h12, r14, h14,
-      r18, h18, r240, h240, r242, h242, r244, h244, r246, h246, r248, h248, h⟩ := h
+      r18, h18, r20, h20, r240, h240, r242, h242, r246, h246, r248, h248, h⟩ := h
     split at h
     · rename_i hnil
       split at h
-      · rename_i a b c d e f g i j k ha hb hc hd he hf hg hi hj hk
+      · rename_i a b c d e f g i j k l n ha hb hc hd he hf hg hi hj hk hl hn
         cases h
-        obtain ⟨hk1, hk2⟩ := pairOf_some hk
         rw [field?_some h0, field?_some h2, field?_some h4, field?_some h6, field?_some h8,
           field?_some h10, field?_some h12, field?_some h14, field?_some h18,
-          field?_some h240, field?_some h242, field?_some h244, field?_some h246,
-          field?_some h248, hnil, ha, hb, hc, hd, he, hf, hg, hi, hj]
-        simp [toRecs, List.append_assoc, hk1, hk2]
+          field?_some h20, field?_some h240, field?_some h242, field?_some h246,
+          field?_some h248, hnil, ha, hb, hc, hd, he, hf, hg, hi, hj, hk, hl, hn]
+        simp [toRecs, List.append_assoc]
       · cases h
     · cases h
 

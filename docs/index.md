@@ -14,6 +14,7 @@ and the history of changes is in [log.md](log.md).
 
 - [Draft spec](spec/pq-gossip.md): gossip with agile signatures for channels on a script-tree output, a delta on BOLTs PR 1371.
 - [Signatures for gossip and invoices](signatures.md): the analysis of whether SHRINCS is enough, and the two-phase plan.
+- [Delegated gossip keys](delegation.md): an analysis of epoch certificates for the node key and the KEM keys, with leaves chosen from the epoch and block height, and what a zero-knowledge ownership proof would need.
 
 ## Formal model
 
@@ -24,7 +25,8 @@ and the history of changes is in [log.md](log.md).
 - [ADR index](adr/README.md): numbering rules and one line per record.
 - [ADR-001](adr/001-identity-leaf.md): an identity leaf in the funding output. Superseded by ADR-003.
 - [ADR-002](adr/002-two-phase-signatures.md): agile signatures, P-521 first, and a node id that commits to both keys. Proposed.
-- [ADR-003](adr/003-no-identity-leaf.md): no identity leaf, and the funding keys prove control of the output. Proposed.
+- [ADR-003](adr/003-no-identity-leaf.md): no identity leaf, and the funding keys prove control of the output. Proposed; its reveal rule amended by ADR-004.
+- [ADR-004](adr/004-pqc-leaf-proof.md): the announcement reveals only the PQC leaf, and only the SHRINCS funding keys sign, so no P-521 funding key is published. Accepted 2026-12-18.
 
 ## Concepts
 
@@ -35,6 +37,7 @@ and the history of changes is in [log.md](log.md).
 - [KEM keys in gossip](wiki/concepts/kem-keys.md): the `kem_keys` TLV that publishes onion and transport keys.
 - [`channel_update_2` batching](wiki/concepts/update-batching.md): one signature over a Merkle root of a node's updates.
 - [SHRINCS state and signing cost](wiki/concepts/shrincs-state.md): the stateful and stateless paths, their sizes, and the state rules.
+- [Gossip key delegation](wiki/concepts/gossip-key-delegation.md): epoch certificates for a short-lived gossip key and the KEM keys, from the delegation analysis.
 - [Base-layer assumptions](wiki/concepts/base-layer-assumptions.md): A1 to A6, the facts the spec needs that no source states.
 - [Invoices](wiki/concepts/invoices.md): what BOLT 11 and BOLT 12 invoices need from the spec.
 - [Security properties](wiki/concepts/security-properties.md): what is argued and what an attacker with a P-521 break gains.

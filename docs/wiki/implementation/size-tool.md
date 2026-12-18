@@ -1,7 +1,7 @@
 ---
 title: The size tool
 type: implementation
-updated: 2026-12-09
+updated: 2026-12-17
 sources: [cmd/gossipsize/main.go, cmd/gossipsize/sizes.go, Makefile, go.mod, docs/spec/pq-gossip.md]
 ---
 
@@ -37,14 +37,20 @@ Its inputs are of three kinds, and each constant in `cmd/gossipsize/sizes.go`
 says which. Constants copied from sources: the SHRINCS sizes at commit
 `f6ec72b`, the ML-KEM-768 and DHKEM-P521+ML-KEM-768 public key sizes from
 pq-sphinx's `make sizes` run on 2026-12-07, and BOLT 1's 65,535-byte message
-limit. Assumptions no source fixes: the 67-byte P-521 key, the 133-byte P-521
-signature and the MuSig2 sizes (A5 and A6, see
-[base-layer assumptions](../concepts/base-layer-assumptions.md)). Illustrative
+limit. Assumptions no source fixes: the 67-byte P-521 key and the 133-byte
+P-521 signature (A5, see
+[base-layer assumptions](../concepts/base-layer-assumptions.md)). No MuSig2
+size is used, since the funding proof has no P-521 signature. Illustrative
 message contents: a mainnet channel of 10,000,000 satoshis, an update that
 sets `cltv_expiry_delta`, `htlc_maximum_msat` and `fee_proportional_millionths`,
 and a node announcement with 6 bytes of features, a color, a 16-byte alias
-and one IPv4 address. The funding signatures are sized as stateful from a
-tree of depth 16, an illustrative choice.
+and one IPv4 address. In the stateful columns the funding signatures are
+sized as stateful from a leaf at depth 2 (`announcementLeafDepth`), an
+illustrative choice: a leaf near the root reserved for announcements, as in
+the closing-leaf layout pq-lightning-channels proposes but has not adopted.
+The stateless columns use stateless funding signatures. The funding-proof
+table also compares a leaf at depth 16 (`fundingKeyDepth`) and stateless
+funding signatures.
 
 The output covers signature-field sizes, stateful signature size by depth,
 message sizes per scheme, the funding-proof options, bytes per channel,

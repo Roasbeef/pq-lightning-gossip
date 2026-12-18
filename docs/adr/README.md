@@ -21,4 +21,8 @@ what follows from it, and what was considered and not done.
 - [003](003-no-identity-leaf.md): the funding tree has three leaves and no
   identity leaf, the announcement reveals them as the funding keys, and the
   funding keys sign it, as BOLTs PR 1371 does with `merkle_root_hash`.
-  Supersedes 001. Proposed.
+  Supersedes 001. Proposed. Its reveal rule is amended by 004.
+- [004](004-pqc-leaf-proof.md): the announcement reveals only the PQC leaf:
+  the two SHRINCS funding keys and the hashes of the other two leaves. Only
+  the SHRINCS funding keys sign, from a leaf reserved for announcements, so
+  no P-521 funding key is published. Amends 003. Accepted 2026-12-18.

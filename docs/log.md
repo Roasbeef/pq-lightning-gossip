@@ -192,3 +192,102 @@ refuses it for every message and for the identity record, and
 `TestUnknownTypes` fails when that check is disabled (run once, by the planner).
 It also found seven optional fields the round-trip test never set, which the
 generators now draw.
+
+## [2026-12-17] change | The funding proof reveals only the PQC leaf (ADR-004), and a delegation analysis
+
+ADR-004, proposed, amends ADR-003's reveal rule. `channel_announcement_2`
+now carries each node's SHRINCS funding key (type 12 and 14, 48 bytes each)
+and a new `pqc_leaf_path` (type 20, 64 bytes: the hashes of the combined
+leaf and the ECC leaf), and no P-521 funding key. The P-521 funding
+signature (type 244, and type 8 of `announcement_signatures_2`) is removed,
+and the SHRINCS funding signatures (246, 248, and type 10) are required in
+every phase, so a phase-one verifier verifies SHRINCS for them. Gossip no
+longer depends on MuSig2 for P-521 (A6), and an announced channel's ECC leaf
+key is no longer published, which was Q11. The spec requires a leaf of each
+SHRINCS funding key reserved for announcements, or the stateless path, a new
+requirement on pq-lightning-channels (Q10). The spec fixes one decoding rule
+from issue 18: a funding signature field with a scheme other than `0x02` is
+invalid; the P-521 contribution's length (rule 4) is moot.
+
+Changed together: the spec (overview, A3, A4, A6, the phase rules, the
+funding-key proof, both announcement messages, the Sizes prose, security
+considerations, open questions), the Go encoding and its tests (including a
+test for each new length and scheme check, each run once with the check
+disabled and seen to fail), `cmd/gossipsize`, the Lean model (fields,
+messages, length theorems, `#guard` sizes, negative checks, verification
+bounds), and the pasted size tables. Measured by `cmd/gossipsize` with
+funding signatures from a leaf at depth 2, an illustrative choice: a
+phase-one `channel_announcement_2` is 1,871 bytes, against 937 under ADR-003
+with the P-521 aggregate, and 12,297 with stateless funding signatures; per
+channel, 2,211 bytes in phase one against 1,277. Documents updated:
+`README.md`, `docs/next.md`, `docs/signatures.md` (dated addendum and three
+sentences), ADR-003 (dated addendum), the ADR index, `docs/index.md`, and
+the wiki pages for the funding-key proof, security properties, base-layer
+assumptions, open questions (Q5, Q6, Q8 to Q11 rewritten, Q20 and Q21
+added), sibling repositories, BOLT 7 and BOLT 1, the wire encoding and the
+size tool.
+
+Added `docs/delegation.md`, an analysis, not a proposal: an identity SHRINCS
+key that signs, once an epoch, a certificate naming a short-lived gossip key
+and the KEM keys, with each leaf chosen from the epoch or the block height
+rather than a stored counter, and what a zero-knowledge ownership proof
+would need. HSS, XMSS^MT, the BCS transform's quantum random oracle proof,
+ML-DSA and a Delving post on zero-knowledge announcements are recalled, not
+re-read, and say so where used. Whether SHRINCS permits a deterministic
+randomizer was not checked. A concept page, `gossip-key-delegation.md`,
+summarizes it.
+
+## [2026-12-17] lint | Review of the ADR-004 change
+
+One independent review pass over the change above found no error in the
+proof of ownership or in the agreement of spec, Go, Lean and size tables,
+and found these, each checked against the text and fixed. The funding
+signer rules allowed a second signature of the same announcement from one
+leaf, which is safe only with a deterministic randomizer, not assumed: the
+spec now forbids two signatures from one leaf, requires recording a leaf as
+used before releasing a signature, and requires the stateless path when a
+node cannot tell which leaves are used. A changed signed range (a
+reorganization that changes `short_channel_id`, or a `0x03` re-sign) is now
+a new announcement. The hiding claim now states that it needs fresh P-521
+funding keys after a spend through the ECC leaf, a requirement added for
+pq-lightning-channels, and the binding claim names the collision resistance
+it rests on. `announcement_signatures_2` gained the receiver rule for a
+missing or wrong-scheme funding signature that Go and Lean already enforce.
+`docs/delegation.md` overstated "no counter": it now names the reissue
+count, the creation epoch, a reorganization margin, the dependence on a
+deterministic randomizer, and the signatures the epoch key cannot make, and
+its pre-committed path is eight hashes for 256 epochs. Stale sentences that
+said phase one does no SHRINCS signing or verification, or that every
+phase-one signature is P-521, were corrected in the spec, `README.md`,
+`docs/signatures.md`, and the node identity, phases, security and overview
+pages; Q19 and the handoff now count five open decoding rules, not seven.
+
+## [2026-12-17] query | Whether SHRINCS stateful signing is deterministic
+
+The delegation analysis depended on whether re-signing the same message from
+the same leaf reproduces the signature. The SHRINCS specification at the
+pinned commit `f6ec72bc` was re-read for it: `PRF_msg_sf` has no random
+input, and the FXMSS signer is described as deterministic. btcsuite/btcd PR
+2707 was read at `b089adf4d` and agrees (`prfMsgSF`, and `wotsCGrind`
+returning the smallest counter); it was not run. `docs/delegation.md` now
+states the result and drops the stored state it had listed: the identity
+key's leaf counts from one origin epoch for the whole protocol, reissues sign
+statelessly, and a node waits for a new block after a restart and keeps its
+highest signed height in memory, which is argued and not tested. It also
+says the certificate should carry separate onion and transport KEM keys,
+which the `kem_keys` usage bits already allow. The funding signer rule in the
+spec keeps its ban on two signatures from one leaf, with the reason updated.
+The SHRINCS source page, the delegation concept page, Q21 and the handoff
+were updated to match.
+
+## [2026-12-18] change | ADR-004 accepted, and the handoff rewritten
+
+The owner accepted ADR-004. Its status, the ADR index, the spec's status
+line and funding-proof section, `README.md`, `docs/signatures.md`, ADR-003's
+addendum, `docs/index.md`, Q20 (now settled) and Q2, and the funding-key
+proof and security pages say so. `docs/next.md` was rewritten as a full
+handoff: what ADR-004 settled with its sizes, the rulings in force, where the
+delegation analysis stands, every open item with its issue, the requirements
+on pq-lightning-channels (none sent yet), and an ordered list of next steps
+with exit checks. It notes that issues 1, 2 and 3 are answered by ADR-004 and
+still open.

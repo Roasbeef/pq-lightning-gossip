@@ -4,8 +4,9 @@ import GossipModel.Codec
 The field types of the draft spec and their codecs.
 
 Each type here is one TLV value of docs/spec/pq-gossip.md or of PR 1371:
-the signature field and its funding variants, the identity record, the
-funding keys, the KEM key list, the address lists and the batch proof.
+the signature field and the SHRINCS funding signature, the identity
+record, the PQC leaf path, the KEM key list, the address lists and the
+batch proof.
 Where the spec states a check a receiver applies to the bytes of a field
 (a length, an order, a bound), the decoder applies it, so the codec laws
 cover it. Checks that need a hash, a curve or a suite table are not here;
@@ -108,67 +109,6 @@ theorem sigField_length (a : SigField) : (sigField.enc a).length = 1 + a.sigLen 
 
 /-! ## Funding signatures -/
 
-/-- `p521_funding_signature` of `channel_announcement_2`: one aggregate
-signature or two separate ones, told apart by length. -/
-inductive FundingP521
-  | agg (s : P521Sig)
-  | sep (s1 s2 : P521Sig)
-
-/-- The codec of the value after the scheme byte. -/
-def fundingP521Body : Codec FundingP521 where
-  enc
-    | .agg s => s.val
-    | .sep s1 s2 => s1.val ++ s2.val
-  dec bs :=
-    if h : bs.length = 133 then some (.agg ⟨bs, h⟩)
-    else if h2 : bs.length = 266 then
-      some (.sep ⟨bs.take 133, by simp; omega⟩ ⟨bs.drop 133, by simp; omega⟩)
-    else none
-  dec_enc a := by
-    cases a with
-    | agg s => simp [s.property]
-    | sep s1 s2 =>
-      obtain ⟨a, ha⟩ := s1; obtain ⟨b, hb⟩ := s2
-      simp [ha, hb]
-  enc_dec bs a h := by
-    split at h
-    · cases h; rfl
-    · split at h
-      · cases h; simp
-      · cases h
-
-/-- `p521_funding_signature`: scheme `0x01` and the body. Another scheme
-byte is rejected (a choice; the spec says the field has scheme `0x01`). -/
-def fundingP521 : Codec FundingP521 := fundingP521Body.tagged 1
-
-/-- `p521_funding_signature` of `announcement_signatures_2`: a 66-byte
-MuSig2 partial signature (A6) or a 133-byte signature. -/
-inductive P521Contribution
-  | partialSig (s : Vec 66)
-  | full (s : P521Sig)
-
-def p521ContributionBody : Codec P521Contribution where
-  enc
-    | .partialSig s => s.val
-    | .full s => s.val
-  dec bs :=
-    if h : bs.length = 66 then some (.partialSig ⟨bs, h⟩)
-    else if h2 : bs.length = 133 then some (.full ⟨bs, h2⟩)
-    else none
-  dec_enc a := by
-    cases a with
-    | partialSig s => simp [s.property]
-    | full s => simp [s.property]
-  enc_dec bs a h := by
-    split at h
-    · cases h; rfl
-    · split at h
-      · cases h; rfl
-      · cases h
-
-/-- Scheme `0x01` and a partial or full P-521 signature. -/
-def p521Contribution : Codec P521Contribution := p521ContributionBody.tagged 1
-
 /-- A SHRINCS funding signature: scheme `0x02` and the signature. -/
 def shrincsFundingCodec : Codec Bytes := Codec.raw.tagged 2
 
@@ -217,9 +157,11 @@ def IdentityRecord.ofKeys (p : Vec 67) (s : Vec 48) : IdentityRecord :=
 
 /-! ## Fixed layouts -/
 
-/-- A node's funding keys: a P-521 key and a SHRINCS key. -/
-def fundingKeys : Codec (Vec 67 × Vec 48) :=
-  ((PCodec.fixed 67).seq (PCodec.fixed 48)).whole
+/-- `pqc_leaf_path`: the sibling hashes on the path from the PQC leaf to
+the funding output's root, nearest first: `combined_leaf_hash`, then
+`ecc_leaf_hash`. Exactly 64 bytes. -/
+def pqcLeafPathCodec : Codec (Vec 32 × Vec 32) :=
+  ((PCodec.fixed 32).seq (PCodec.fixed 32)).whole
 
 /-- An outpoint: a txid and a `u16` index. -/
 def outpointCodec : Codec (Vec 32 × U 2) :=
@@ -300,9 +242,9 @@ namespace Gossip
 @[simp] theorem uint_enc_length (w : Nat) (u : U w) : ((uint w).enc u).length = w := by
   simp [uint, PCodec.whole, PCodec.uint, PCodec.iso, PCodec.fixed]
 
-@[simp] theorem fundingKeys_enc_length (k : Vec 67 × Vec 48) :
-    (fundingKeys.enc k).length = 115 := by
-  simp [fundingKeys, PCodec.whole, PCodec.seq, PCodec.fixed, k.1.property, k.2.property]
+@[simp] theorem pqcLeafPathCodec_enc_length (p : Vec 32 × Vec 32) :
+    (pqcLeafPathCodec.enc p).length = 64 := by
+  simp [pqcLeafPathCodec, PCodec.whole, PCodec.seq, PCodec.fixed, p.1.property, p.2.property]
 
 @[simp] theorem outpoint_enc_length (o : Vec 32 × U 2) : (outpointCodec.enc o).length = 34 := by
   simp [outpointCodec, PCodec.whole, PCodec.seq, PCodec.fixed, PCodec.uint, PCodec.iso,
@@ -310,21 +252,6 @@ namespace Gossip
 
 @[simp] theorem sigField_enc_length (a : SigField) : (sigField.enc a).length = 1 + a.sigLen :=
   sigField_length a
-
-theorem fundingP521_agg_length (s : P521Sig) : (fundingP521.enc (.agg s)).length = 134 := by
-  simp [fundingP521, Codec.tagged, fundingP521Body, s.property]
-
-theorem fundingP521_sep_length (s1 s2 : P521Sig) :
-    (fundingP521.enc (.sep s1 s2)).length = 267 := by
-  simp [fundingP521, Codec.tagged, fundingP521Body, s1.property, s2.property]
-
-theorem p521Contribution_partial_length (s : Vec 66) :
-    (p521Contribution.enc (.partialSig s)).length = 67 := by
-  simp [p521Contribution, Codec.tagged, p521ContributionBody, s.property]
-
-theorem p521Contribution_full_length (s : P521Sig) :
-    (p521Contribution.enc (.full s)).length = 134 := by
-  simp [p521Contribution, Codec.tagged, p521ContributionBody, s.property]
 
 @[simp] theorem shrincsFunding_enc_length (s : Bytes) :
     (shrincsFundingCodec.enc s).length = 1 + s.length := by

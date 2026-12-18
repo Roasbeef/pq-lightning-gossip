@@ -41,15 +41,14 @@ theorem channelAnnouncement2_length (m : ChannelAnnouncement2) :
       recLen 4 8 + recLen 6 ((Codec.tu 8).enc m.capacitySatoshis).length +
       recLen 8 (identityRecord.enc m.identity1).length +
       recLen 10 (identityRecord.enc m.identity2).length +
-      recLen 12 115 + recLen 14 115 + recLen 18 34 +
+      recLen 12 48 + recLen 14 48 + recLen 18 34 + recLen 20 64 +
       recLen 240 (1 + m.nodeSignature1.sigLen) + recLen 242 (1 + m.nodeSignature2.sigLen) +
-      optLen 244 fundingP521 m.p521Funding +
-      optLen 246 shrincsFundingCodec (m.shrincsFunding.map Prod.fst) +
-      optLen 248 shrincsFundingCodec (m.shrincsFunding.map Prod.snd) := by
+      recLen 246 (1 + m.shrincsFunding1.length) +
+      recLen 248 (1 + m.shrincsFunding2.length) := by
   rw [MsgCodec.encode_length]
   simp only [ChannelAnnouncement2.codec, ChannelAnnouncement2.toRecs, List.map_append,
-    List.sum_append, put?_len, optLen, fixed_enc_length, fundingKeys_enc_length,
-    outpoint_enc_length, sigField_enc_length]
+    List.sum_append, put?_len, optLen, fixed_enc_length, outpoint_enc_length,
+    pqcLeafPathCodec_enc_length, sigField_enc_length, shrincsFunding_enc_length]
   omega
 
 /-! ## `announcement_signatures_2` -/
@@ -73,11 +72,11 @@ theorem announcementSignatures2_injective {a b : AnnouncementSignatures2}
 theorem announcementSignatures2_length (m : AnnouncementSignatures2) :
     (AnnouncementSignatures2.codec.encode m).length =
       2 + recLen 0 32 + recLen 2 8 + recLen 4 (1 + m.nodeSignature.sigLen) + recLen 6 32 +
-      optLen 8 p521Contribution m.p521Funding +
-      optLen 10 shrincsFundingCodec m.shrincsFunding := by
+      recLen 10 (1 + m.shrincsFunding.length) := by
   rw [MsgCodec.encode_length]
   simp only [AnnouncementSignatures2.codec, AnnouncementSignatures2.toRecs, List.map_append,
-    List.sum_append, put?_len, optLen, fixed_enc_length, sigField_enc_length]
+    List.sum_append, put?_len, optLen, fixed_enc_length, sigField_enc_length,
+    shrincsFunding_enc_length]
   omega
 
 /-! ## `channel_update_2` -/

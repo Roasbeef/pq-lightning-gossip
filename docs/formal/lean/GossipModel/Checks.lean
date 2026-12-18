@@ -32,13 +32,14 @@ def okCU (rs : List Rec) : Bool := (ChannelUpdate2.codec.decode (frame 271 rs)).
 def okNA (rs : List Rec) : Bool := (NodeAnnouncement2.codec.decode (frame 269 rs)).isSome
 def okAS (rs : List Rec) : Bool := (AnnouncementSignatures2.codec.decode (frame 260 rs)).isSome
 
-/-- A phase-two announcement with both SHRINCS funding signatures. -/
+/-- A hybrid stateful announcement, with funding signatures from the
+announcement leaf. -/
 def ca : List Rec :=
-  ChannelAnnouncement2.toRecs (channelAnnouncement (sigOf .hsf) .agg .sf)
+  ChannelAnnouncement2.toRecs (channelAnnouncement (sigOf .hsf) annLen)
 def cu : List Rec := ChannelUpdate2.toRecs (channelUpdate (.sig (sigOf .p521)))
 def na : List Rec := NodeAnnouncement2.toRecs (nodeAnnouncement (sigOf .p521) kemTwoMlkem)
 def as2 : List Rec :=
-  AnnouncementSignatures2.toRecs (announcementSignatures (sigOf .p521) .agg .none)
+  AnnouncementSignatures2.toRecs (announcementSignatures (sigOf .p521) annLen)
 
 -- The unmodified messages decode.
 #guard okCA ca && okCU cu && okNA na && okAS as2
@@ -82,18 +83,28 @@ def as2 : List Rec :=
 #guard okCU (setRec 240 (7 :: zeros 5) cu)
 #guard !okCU (setRec 240 [] cu)
 
--- `channel_announcement_2`. `merkle_root_hash` present; one SHRINCS funding
--- signature without the other; a P-521 funding signature of neither 133 nor
--- 266 bytes, or under another scheme byte; funding keys of the wrong length.
+-- `channel_announcement_2`. `merkle_root_hash` present; either SHRINCS
+-- funding signature missing, or both; the removed `p521_funding_signature`
+-- present; a SHRINCS funding signature under scheme 0x01 or 0x03; a funding
+-- key of 47 or 49 bytes, or of the 115 bytes of the old P-521 and SHRINCS
+-- pair; a PQC leaf path of 63, 65 or 32 bytes, or missing.
 #guard !okCA (insRec (16, zeros 32) ca)
 #guard !okCA (ca.filter (fun r => r.1 != 248))
 #guard !okCA (ca.filter (fun r => r.1 != 246))
-#guard okCA (ca.filter (fun r => r.1 != 246 && r.1 != 248))
-#guard !okCA (setRec 244 (1 :: zeros 200) ca)
-#guard okCA (setRec 244 (1 :: zeros 266) ca)
-#guard !okCA (setRec 244 (2 :: zeros 133) ca)
-#guard !okCA (setRec 246 (1 :: zeros 789) ca)
-#guard !okCA (setRec 12 (zeros 114) ca)
+#guard !okCA (ca.filter (fun r => r.1 != 246 && r.1 != 248))
+#guard !okCA (insRec (244, 1 :: zeros 133) ca)
+#guard !okCA (setRec 246 (1 :: zeros 564) ca)
+#guard !okCA (setRec 248 (3 :: zeros 564) ca)
+#guard okCA (setRec 246 (2 :: zeros 5777) ca)
+#guard okCA (setRec 12 (zeros 48) ca)
+#guard !okCA (setRec 12 (zeros 47) ca)
+#guard !okCA (setRec 14 (zeros 49) ca)
+#guard !okCA (setRec 12 (zeros 115) ca)
+#guard okCA (setRec 20 (zeros 64) ca)
+#guard !okCA (setRec 20 (zeros 63) ca)
+#guard !okCA (setRec 20 (zeros 65) ca)
+#guard !okCA (setRec 20 (zeros 32) ca)
+#guard !okCA (ca.filter (fun r => r.1 != 20))
 #guard !okCA (ca.filter (fun r => r.1 != 6))
 
 -- Identity record: `shrincs_key` missing, a short key, an unknown even
@@ -123,9 +134,11 @@ def kemBytes (ks : List KemKey) : Bytes := (ks.map kemKeyP.enc).flatten
 #guard !okNA (setRec 5 (zeros 7) na)
 #guard !okNA (na.filter (fun r => r.1 != 0))
 
--- `announcement_signatures_2`: the P-521 contribution is 66 or 133 bytes.
-#guard okAS (setRec 8 (1 :: zeros 133) as2)
-#guard !okAS (setRec 8 (1 :: zeros 100) as2)
+-- `announcement_signatures_2`: the SHRINCS funding signature missing or
+-- under scheme 0x01; the removed P-521 contribution present.
+#guard !okAS (as2.filter (fun r => r.1 != 10))
+#guard !okAS (setRec 10 (1 :: zeros 564) as2)
+#guard !okAS (insRec (8, 1 :: zeros 133) as2)
 
 -- BOLT 1's limit: a node announcement whose features make it longer than
 -- 65,535 bytes has an encoding, and the decoder refuses it.
@@ -134,21 +147,24 @@ def bigNA : NodeAnnouncement2 :=
 #guard (NodeAnnouncement2.codec.encode bigNA).length > maxMessage
 #guard (NodeAnnouncement2.codec.decode (NodeAnnouncement2.codec.encode bigNA)).isNone
 
--- The verification bounds are reached. Phase two before the cutover: two
--- hybrid node signatures, separate P-521 funding signatures and both
--- SHRINCS funding signatures.
-def worst : ChannelAnnouncement2 := channelAnnouncement (sigOf .hsl) .sep .sl
-#guard (channelAnnouncementCost .twoBefore worst).p521 = 4
+-- The verification bounds are reached: two hybrid node signatures and the
+-- two SHRINCS funding signatures, stateless.
+def worst : ChannelAnnouncement2 := channelAnnouncement (sigOf .hsl) slLen
+#guard (channelAnnouncementCost .one worst).p521 = 2
+#guard (channelAnnouncementCost .one worst).shrincs = 2
+#guard (channelAnnouncementCost .twoBefore worst).p521 = 2
 #guard (channelAnnouncementCost .twoBefore worst).shrincs = 4
-#guard (channelAnnouncementCost .one worst).p521 = 4
 #guard (channelAnnouncementCost .twoAfter worst).p521 = 2
 #guard (channelAnnouncementCost .twoAfter worst).shrincs = 4
+def worstSigs : AnnouncementSignatures2 := announcementSignatures (sigOf .hsl) slLen
+#guard (announcementSignaturesCost .twoBefore worstSigs).p521 = 1
+#guard (announcementSignaturesCost .twoBefore worstSigs).shrincs = 2
 #guard (ChannelAnnouncement2.codec.decode (ChannelAnnouncement2.codec.encode worst)).isSome
 
 -- The same announcement with a chain hash: every signature at the largest
 -- size the spec names (stateless SHRINCS), creator-made identity records
 -- and no features. Features and odd identity-record types are unbounded,
 -- so this is not a bound on what a peer can send; BOLT 1's limit is.
-#guard len ChannelAnnouncement2.codec { worst with chainHash := some (vz 32) } = 24228
+#guard len ChannelAnnouncement2.codec { worst with chainHash := some (vz 32) } = 23889
 
 end Gossip.Checks
