@@ -279,3 +279,15 @@ which the `kem_keys` usage bits already allow. The funding signer rule in the
 spec keeps its ban on two signatures from one leaf, with the reason updated.
 The SHRINCS source page, the delegation concept page, Q21 and the handoff
 were updated to match.
+
+## [2026-12-18] change | ADR-004 accepted, and the handoff rewritten
+
+The owner accepted ADR-004. Its status, the ADR index, the spec's status
+line and funding-proof section, `README.md`, `docs/signatures.md`, ADR-003's
+addendum, `docs/index.md`, Q20 (now settled) and Q2, and the funding-key
+proof and security pages say so. `docs/next.md` was rewritten as a full
+handoff: what ADR-004 settled with its sizes, the rulings in force, where the
+delegation analysis stands, every open item with its issue, the requirements
+on pq-lightning-channels (none sent yet), and an ordered list of next steps
+with exit checks. It notes that issues 1, 2 and 3 are answered by ADR-004 and
+still open.

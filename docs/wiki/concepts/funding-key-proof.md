@@ -1,7 +1,7 @@
 ---
 title: The funding-key proof
 type: concept
-updated: 2026-12-17
+updated: 2026-12-18
 sources: [docs/spec/pq-gossip.md, docs/adr/004-pqc-leaf-proof.md, docs/adr/003-no-identity-leaf.md, docs/adr/001-identity-leaf.md]
 ---
 
@@ -15,7 +15,7 @@ and under the root's other child a PQC leaf with the two SHRINCS funding keys
 as a two-of-two, and a leaf that needs both. Either the ECC leaf or the PQC
 leaf can spend the whole output.
 
-The spec follows [ADR-004](../../adr/004-pqc-leaf-proof.md), proposed, which
+The spec follows [ADR-004](../../adr/004-pqc-leaf-proof.md), accepted on 2026-12-18, which
 amends ADR-003 (itself recording the owner's ruling of 2026-12-07 that there
 is no identity leaf). The announcement reveals only the PQC leaf: each node's
 SHRINCS funding key (48 bytes) and a 64-byte `pqc_leaf_path` holding the

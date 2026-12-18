@@ -83,7 +83,7 @@ ids.
 
 ## Addendum, 2026-12-17
 
-[ADR-004](004-pqc-leaf-proof.md), proposed, replaces this record's rule on
+[ADR-004](004-pqc-leaf-proof.md), accepted on 2026-12-18, replaces this record's rule on
 what the announcement reveals and which funding keys sign. Under it the
 announcement carries the two SHRINCS funding keys and the hashes of the
 other two leaves, never a P-521 funding key, and only the SHRINCS funding

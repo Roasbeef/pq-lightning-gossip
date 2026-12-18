@@ -106,7 +106,7 @@ two funding signatures can be one MuSig2 aggregate, if MuSig2 on P-521 is
 ever specified. This is specified in
 [the spec](spec/pq-gossip.md#the-funding-key-proof).
 
-Addendum, 2026-12-17: [ADR-004](adr/004-pqc-leaf-proof.md), proposed,
+Addendum, 2026-12-17: [ADR-004](adr/004-pqc-leaf-proof.md), accepted on 2026-12-18,
 changes this. The announcement reveals only the PQC leaf, as the two SHRINCS
 funding keys and the hashes of the other two leaves, and only the SHRINCS
 funding keys sign, in every phase, from leaves reserved for announcements.

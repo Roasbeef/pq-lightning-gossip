@@ -1,7 +1,7 @@
 # Gossip with agile signatures, for channels on a script-tree output
 
 Status: draft 0, 2026-12-07; funding-key proof revised 2026-12-17 under
-ADR-004, proposed. A delta on gossip version 2 (BOLTs PR 1371)
+ADR-004, accepted 2026-12-18. A delta on gossip version 2 (BOLTs PR 1371)
 for channels whose funding output is a Merkle tree of scripts with P-521
 and SHRINCS signatures. Nothing here is implemented or deployed, every TLV
 type and feature bit is a placeholder, and nothing about its security is
@@ -502,7 +502,7 @@ id. [docs/signatures.md](../signatures.md) discusses what that allows.
 
 ## The funding-key proof
 
-This section follows [ADR-004](../adr/004-pqc-leaf-proof.md), proposed,
+This section follows [ADR-004](../adr/004-pqc-leaf-proof.md), accepted,
 which amends ADR-003. It replaces ADR-003's proof, which revealed all three
 leaves and had the P-521 funding keys sign.
 

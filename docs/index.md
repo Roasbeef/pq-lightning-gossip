@@ -26,7 +26,7 @@ and the history of changes is in [log.md](log.md).
 - [ADR-001](adr/001-identity-leaf.md): an identity leaf in the funding output. Superseded by ADR-003.
 - [ADR-002](adr/002-two-phase-signatures.md): agile signatures, P-521 first, and a node id that commits to both keys. Proposed.
 - [ADR-003](adr/003-no-identity-leaf.md): no identity leaf, and the funding keys prove control of the output. Proposed; its reveal rule amended by ADR-004.
-- [ADR-004](adr/004-pqc-leaf-proof.md): the announcement reveals only the PQC leaf, and only the SHRINCS funding keys sign, so no P-521 funding key is published. Proposed.
+- [ADR-004](adr/004-pqc-leaf-proof.md): the announcement reveals only the PQC leaf, and only the SHRINCS funding keys sign, so no P-521 funding key is published. Accepted 2026-12-18.
 
 ## Concepts
 

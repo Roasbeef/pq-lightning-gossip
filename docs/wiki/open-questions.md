@@ -1,7 +1,7 @@
 ---
 title: Open questions
 type: questions
-updated: 2026-12-17
+updated: 2026-12-18
 sources: [docs/next.md, docs/spec/pq-gossip.md, docs/signatures.md, docs/delegation.md, docs/adr/002-two-phase-signatures.md, docs/adr/003-no-identity-leaf.md, docs/adr/004-pqc-leaf-proof.md, docs/formal/lean/README.md]
 ---
 
@@ -9,7 +9,7 @@ sources: [docs/next.md, docs/spec/pq-gossip.md, docs/signatures.md, docs/delegat
 
 Every question the repository's documents leave open, with what it blocks and
 where it is discussed. Each entry stands alone so it can be filed as an issue.
-Entries Q1, Q2, Q20 and Q21 need an owner ruling; the rest are marked by who must
+Entries Q1, Q2 and Q21 need an owner ruling; the rest are marked by who must
 settle them. The wording of the spec's own table is in
 [Open questions](../spec/pq-gossip.md#open-questions). Placeholders
 (TLV types, message types, feature bits, scheme and suite identifiers) are
@@ -29,17 +29,16 @@ Tracked in [#6](https://github.com/Roasbeef/pq-lightning-gossip/issues/6).
 **Q2. Accept or reject ADR-003.** ADR-003 records the owner's ruling that the
 funding tree has three leaves and no identity leaf, and proposes that the
 announcement reveals the funding keys, a verifier recomputes the root, and the
-funding keys and both nodes sign. Status: proposed. ADR-004 (Q20) amends its
+funding keys and both nodes sign. Status: proposed. ADR-004 (Q20, accepted) amends its
 reveal rule; the ruling that there is no identity leaf is unaffected. Blocks:
 the funding-key proof and every `channel_announcement_2` size. Discussed in
 [ADR-003](../adr/003-no-identity-leaf.md), [handoff](../next.md), step 1.
 
-**Q20. Accept or reject ADR-004.** ADR-004 proposes that the announcement
+**Q20. Accept or reject ADR-004. Settled: accepted on 2026-12-18.** ADR-004 has the announcement
 reveals only the PQC leaf, as the two SHRINCS funding keys and the hashes of
 the ECC and combined leaves, and that only the SHRINCS funding keys sign, in
-every phase, so that no P-521 funding key is published. The spec follows it.
-Status: proposed. Blocks: the funding-key proof, both announcement messages
-and their sizes. If rejected, the spec returns to ADR-003's proof. Discussed
+every phase, so that no P-521 funding key is published. The spec, Go
+encoding, Lean model and size tables follow it. Status: accepted. Discussed
 in [ADR-004](../adr/004-pqc-leaf-proof.md) and the
 [funding-key proof](concepts/funding-key-proof.md).
 

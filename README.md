@@ -79,7 +79,7 @@ it with the output on chain, and then the two SHRINCS funding keys sign,
 each from a leaf of its tree reserved for announcements. No P-521 funding
 key is published, so an announced channel's ECC leaf stays behind a hash
 until it is spent, as an unannounced channel's does
-([ADR-004](docs/adr/004-pqc-leaf-proof.md), proposed, which amends
+([ADR-004](docs/adr/004-pqc-leaf-proof.md), accepted, which amends
 [ADR-003](docs/adr/003-no-identity-leaf.md)). The two node signatures stay,
 since without them anyone could announce an output built from keys they
 hold under two other nodes' ids. An earlier design with an unspendable

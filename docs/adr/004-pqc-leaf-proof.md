@@ -1,6 +1,6 @@
 # ADR-004: The funding proof reveals only the PQC leaf
 
-Date: 2026-12-17. Status: proposed, for the owner to rule on. Amends
+Date: 2026-12-17. Status: accepted by the owner on 2026-12-18. Amends
 [ADR-003](003-no-identity-leaf.md): it keeps ADR-003's ruling that there is
 no identity leaf and that the funding keys prove control of the output, and
 replaces what the announcement reveals and which funding keys sign. Depends
