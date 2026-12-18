@@ -261,3 +261,21 @@ said phase one does no SHRINCS signing or verification, or that every
 phase-one signature is P-521, were corrected in the spec, `README.md`,
 `docs/signatures.md`, and the node identity, phases, security and overview
 pages; Q19 and the handoff now count five open decoding rules, not seven.
+
+## [2026-12-17] query | Whether SHRINCS stateful signing is deterministic
+
+The delegation analysis depended on whether re-signing the same message from
+the same leaf reproduces the signature. The SHRINCS specification at the
+pinned commit `f6ec72bc` was re-read for it: `PRF_msg_sf` has no random
+input, and the FXMSS signer is described as deterministic. btcsuite/btcd PR
+2707 was read at `b089adf4d` and agrees (`prfMsgSF`, and `wotsCGrind`
+returning the smallest counter); it was not run. `docs/delegation.md` now
+states the result and drops the stored state it had listed: the identity
+key's leaf counts from one origin epoch for the whole protocol, reissues sign
+statelessly, and a node waits for a new block after a restart and keeps its
+highest signed height in memory, which is argued and not tested. It also
+says the certificate should carry separate onion and transport KEM keys,
+which the `kem_keys` usage bits already allow. The funding signer rule in the
+spec keeps its ban on two signatures from one leaf, with the reason updated.
+The SHRINCS source page, the delegation concept page, Q21 and the handoff
+were updated to match.

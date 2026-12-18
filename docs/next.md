@@ -181,11 +181,10 @@ pq-sphinx must assign suite identifiers, which `kem_keys` uses.
 3. Send pq-lightning-channels the requirement: the PQC leaf in a form the
    verifier can compute, and reserved announcement leaves. Exit: its
    document defines both.
-3a. Check whether SHRINCS lets a signer derive its randomizer from the key
-   and message, which the delegation analysis depends on, then decide
-   whether to propose epoch certificates. Exit: a source read and logged,
-   and either an ADR or a dated note in `docs/delegation.md` that it is not
-   pursued.
+3a. Decide whether to propose epoch certificates. SHRINCS's stateful
+   signing was checked and is deterministic (`docs/log.md`, 2026-12-17), so
+   the analysis no longer waits on it. Exit: either an ADR or a dated note
+   in `docs/delegation.md` that it is not pursued.
 4. When the base layer publishes BIP text, replace assumptions A1 to A6
    with citations and write test vectors for the node id and the root
    computation. Exit: a vectors file and a check that recomputes it.

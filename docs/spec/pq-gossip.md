@@ -569,9 +569,10 @@ A node:
 - MUST sign from a leaf that the channel type reserves for announcements,
   if the key has one left, and otherwise with SHRINCS's stateless path.
 - MUST NOT make two signatures from the same leaf, even of the same
-  announcement: whether a second signature of the same message would repeat
-  the first byte for byte depends on how SHRINCS draws its randomizer, which
-  this document does not assume.
+  announcement. SHRINCS's stateful path is deterministic, so a second
+  signature of the same signed range would repeat the first byte for byte,
+  but a node can resend the stored signature instead, and the rule spares it
+  from comparing signed ranges.
 - MUST record durably that a leaf is used before it releases a signature
   from it.
 - if it cannot tell which of its announcement leaves are used, as after a

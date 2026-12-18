@@ -47,14 +47,33 @@ height in the message rather than from a counter on disk:
 where `kind` is 0 for a `channel_update_batch` and 1 for a
 `node_announcement_2`. Two different messages from the same leaf would need
 two different messages of the same kind at the same height, which a rule
-can forbid and a verifier can detect. A restored node can read the chain
-height and sign at the next block, with two hazards left. A node that signed
-at height h, lost the signature, and wants to sign different content at h
-must wait for h + 1. And a reorganization can bring the tip back below a
-height the node already signed at, so a node must keep a margin of blocks
-or remember the highest height it signed at, which is a small counter after
-all. Both hazards disappear only if re-signing the same content reproduces
-the same bytes, which needs a deterministic randomizer (below).
+can forbid and a verifier can detect.
+
+**Re-signing the same content is harmless.** SHRINCS fixes a stateful
+signature's randomizer as an HMAC, keyed by the secret `sk_prf`, of the
+public seed, the leaf's position and the message, with no random input
+(`PRF_msg_sf` in the specification at the commit
+[docs/signatures.md](signatures.md) cites, read for this note). Its text
+gives the reason: a WOTS+C leaf signs once, and repeating the same signature
+of the same message is not a forgery. The WOTS+C counter is searched in a
+fixed order, so the same message from the same leaf gives the same bytes.
+The btcd implementation in btcsuite/btcd PR 2707 does the same (`prfMsgSF`
+in `shrincs/hash.go`, and `wotsCGrind`, which returns the smallest counter,
+in `shrincs/wots.go`; read at commit `b089adf4d`, not run for this note).
+
+What remains is different content at one height. Two rules cover it
+without storing anything:
+
+- **After a restart, wait for a new block.** A node that signed at height h,
+  crashed, and wants to sign different content at h would reuse the leaf. A
+  node that has just started signs statefully only at a height above the
+  tip it saw on starting.
+- **Keep the highest signed height in memory.** A reorganization lowers the
+  tip's height only when a chain with fewer blocks has more work, which
+  needs a difficulty adjustment between the forks. While running, a node
+  never signs at or below the highest height it has signed at. A
+  reorganization of that kind while the node is down is not covered; it is
+  argued to be negligible, not measured.
 
 **The identity key need not sign gossip at all.** It can sign a short-lived
 key that does, as a certificate. This is how the stateful hash-based schemes
@@ -74,18 +93,25 @@ and signs every gossip message of that epoch with `gossip_key`. A verifier
 checks the certificate once per node per epoch, caches it, and then checks
 each message under `gossip_key`.
 
-**The identity key's leaf comes from the epoch.** The certificate for epoch
-e and reissue j uses leaf `e * R + j` of the identity key, for a small fixed
-R. Its index is in the signed content, so as with gossip messages the
-counter is the chain: a restored node computes e from the height and uses
-the next j, which it can know only if j is stored, or if re-signing an
-identical certificate reproduces the same bytes; e itself counts from an
-epoch of the node's own creation, kept with the seed. A depth-8 identity
-tree has 256 leaves; with R = 1 and 2,016
-blocks an epoch that is 516,096 blocks, about ten years at ten minutes a
-block (arithmetic). Its signatures are 660 bytes each (depth table), made
-once an epoch. A reissue, after a lost or leaked gossip key, uses the next
-j; a node out of reissues for an epoch signs that certificate statelessly.
+**The identity key's leaf comes from the epoch.** The epoch is
+`floor(block_height / 2016)`, and the first certificate of epoch e uses leaf
+`e - e_0` of the identity key, where `e_0` is one origin epoch for the whole
+protocol, such as the epoch it is deployed in. A per-node origin would have
+to be stored with the seed; a protocol-wide one is known to every node, and
+since the identity key uses a balanced tree, whose stateful signatures have
+the same size at every leaf, a node created late loses only the leaves
+before its creation and pays nothing in size. A depth-8 balanced tree has
+256 leaves, which at 2,016 blocks an epoch is 516,096 blocks, about ten
+years at ten minutes a block, at 660 bytes a
+signature (depth table). A depth-10 tree covers 1,024 epochs, about 39
+years, at 693 bytes (arithmetic from the size formula). Signing the same
+certificate again from the same leaf reproduces it, as above.
+
+**Reissues are stateless.** A reissue after a lost or leaked gossip key is
+rare, so it signs its certificate with the stateless path (5,777 bytes) and
+spends no leaf. `reissue` then only orders the certificates of one epoch:
+a verifier keeps the one with the highest `reissue`. With one stateful leaf
+an epoch, a node keeps no count of reissues.
 
 **The gossip key is a fresh SHRINCS key per epoch.** It can be derived from
 the node's seed and e, so a restored node rebuilds the same key. At one
@@ -96,11 +122,12 @@ generation at depth 12 is about a sixteenth of depth 16's 34,502,142
 compressions, about 2.2 million, once per epoch, and caching the whole tree
 for fast signing is 2^13 nodes of 16 bytes, 128 KiB (arithmetic).
 
-**The leaf is mostly not stored.** Both levels take their leaf from content
-the message already carries: the epoch for the certificate, the block height
-for a gossip message. What a node still has to keep is small: the epoch of
-its creation, the reissue count within an epoch, and a high-water height
-against reorganizations. Signatures with no slot in this scheme, the node
+**No leaf is stored.** Both levels take their leaf from content the
+message already carries: the epoch for the certificate, the block height
+for a gossip message. With the origin epoch fixed by the protocol, reissues
+on the stateless path, and the two rules above for a restart and a
+reorganization, a node keeps no signing state on disk for these messages.
+This is argued, not tested. Signatures with no slot in this scheme, the node
 signatures of `channel_announcement_2` (which outlive an epoch), an
 unbatched `channel_update_2` for an unannounced channel, and invoice
 signatures, still need the identity key, statefully with a counter or on the
@@ -110,18 +137,27 @@ stateless path.
 
 | Property | One identity key (today) | Epoch certificate |
 |---|---|---|
-| Counter that must never roll back | The identity key's, for the node's life | For batches and node announcements, none beyond a reorg margin, given a deterministic randomizer; the reissue count, the creation epoch and the identity key's other signatures are not covered |
+| Counter that must never roll back | The identity key's, for the node's life | None for certificates, batches and node announcements, under the rules above; the identity key's other signatures are not covered |
 | What a reused leaf compromises | The node id, permanently | One epoch's gossip key, until a reissue or the next epoch |
 | Node signature, stateful | 789 bytes, depth 16 | 725 bytes, depth 12, plus a 660-byte certificate signature once an epoch |
 | KEM key rotation | By a new `node_announcement_2` | Per epoch, bound to the node id by the certificate |
 | Leaf reuse detectable by a verifier | Only by comparing signatures | Two messages of one kind at one height under one gossip key |
 
-**KEM keys belong in the certificate.** The transport and the onion use the
-node's static KEM keys. A KEM onion key gives no forward secrecy: whoever
-later holds its secret can decrypt every onion recorded for it. Rotating it
-each epoch bounds what one leaked key exposes to one epoch's traffic, and
-gives replay protection a natural reset, since a node can drop the replay
-set of a retired key. Putting the keys in the identity record would make
+**KEM keys belong in the certificate, one for each use.** The transport and
+the onion use the node's static KEM keys. The certificate carries them in the
+spec's [`kem_keys`](spec/pq-gossip.md#kem-keys) encoding, whose usage bits
+already tell an onion key from a transport key, and a node should use a
+separate key pair for each, since they are rotated for different reasons. A
+KEM onion key gives no forward secrecy: whoever later holds its secret can
+decrypt every onion recorded for it. Rotating it each epoch bounds what one
+leaked key exposes to one epoch's traffic, and gives replay protection a
+natural reset, since a node can drop the replay set of a retired key. The
+transport handshake's ephemeral KEM already gives forward secrecy, so
+rotating the static transport key mainly bounds how long a leaked key lets
+someone answer as the node. Anything that embeds a node's onion key for
+longer than an epoch stops working when the key rotates; whether that
+includes a blinded path in a long-lived offer depends on how pq-sphinx does
+route blinding, which was not checked. Putting the keys in the identity record would make
 each rotation a new node id. Putting them in the certificate binds them to
 the node id through the identity key, rotates them with the epoch, and lets
 a node keep the previous epoch's secret for a grace period while senders
@@ -172,11 +208,9 @@ thing for the owner to weigh.
   one gossip key are proof of a reused leaf. A verifier could drop the
   certificate and wait for a reissue. Whether to act on it, and whether to
   relay the evidence, is not settled.
-- **Deterministic randomizer.** A node that re-signs the same message from
-  the same leaf is safe only if the signature is identical. A SHRINCS
-  signature carries a 16-byte randomizer; whether SHRINCS lets a signer
-  derive it from the key and message, so that re-signing reproduces the
-  same bytes, was not checked against its specification.
+- **Deterministic signing is settled.** SHRINCS's stateful path has no
+  random input, so re-signing the same message from the same leaf gives the
+  same bytes (above). Earlier versions of this note left it unchecked.
 - **Batching becomes required** for stateful gossip signing under this
   design, since the leaf rule allows one batch per block. That settles part
   of Q17 in one direction.
@@ -247,5 +281,6 @@ the spec depends on it.
    or the handshake as well), and the epoch length.
 3. Whether KEM keys rotate with the epoch, which needs agreement from
    pq-sphinx and pq-bolt-noise.
-4. Whether SHRINCS permits a deterministic randomizer. This should be
-   checked against its specification before any of the above is specified.
+4. Whether the rules that remove signing state (a protocol-wide origin
+   epoch, stateless reissues, waiting a block after a restart) are
+   acceptable. They are argued here and not tested.

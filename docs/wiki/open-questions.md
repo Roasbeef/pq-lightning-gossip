@@ -45,8 +45,11 @@ in [ADR-004](../adr/004-pqc-leaf-proof.md) and the
 
 **Q21. Whether gossip moves to epoch certificates.** The identity SHRINCS key
 would sign, once an epoch, a certificate naming a short-lived gossip key and
-the node's KEM keys, with leaves chosen from the epoch and the block height
-rather than a stored counter. It would reshape ADR-002's phases, rotate KEM
+the node's onion and transport KEM keys, with leaves chosen from the epoch
+and the block height rather than a stored counter. SHRINCS's stateful
+signing is deterministic, so re-signing the same message is safe, and with
+stateless reissues and a wait for a new block after a restart a node keeps
+no signing state on disk. It would reshape ADR-002's phases, rotate KEM
 keys per epoch, and give an unannounced node a way to prove its keys (Q13).
 Status: analysis, not proposed. Blocks: nothing yet; it would replace parts
 of Q3, Q14, Q15 and Q17 if adopted. Discussed in
