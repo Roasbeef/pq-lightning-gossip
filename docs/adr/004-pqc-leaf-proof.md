@@ -114,3 +114,19 @@ P-521 keys without one. Zero knowledge is worth its cost only for hiding
 which output is the channel, which is a separate question
 ([docs/delegation.md](../delegation.md) says what vetting a proof system
 would need).
+
+## Addendum, 2026-12-18: the funding tree has two leaves
+
+This record was written against the three-leaf tree of 2026-12-07. On
+2026-12-11 pq-lightning-channels replaced it with two leaves, `funding_ecc`
+(`P_agg OP_CHECKSIG`) and `funding_hybrid`, which holds `P_agg` and both
+SHRINCS funding keys. There is no pure PQC leaf, so revealing the PQC leaf as
+this record says would publish `P_agg`. The decision stands, that gossip
+publishes no P-521 funding key and only SHRINCS funding keys sign, but its
+mechanism needs `funding_hybrid` to commit to `SHA256(P_agg)` instead of
+`P_agg`, which pq-lightning-channels issue 83 asks for. Under that tree the
+SHRINCS keys are required for a post-quantum spend but no longer sufficient,
+and a verifier cannot check that the announcers hold `P_agg`. The spec, code
+and sizes in this repository still follow the three-leaf form until the
+amendment in `docs/next.md` step 1 is made.
+

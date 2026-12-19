@@ -291,3 +291,18 @@ delegation analysis stands, every open item with its issue, the requirements
 on pq-lightning-channels (none sent yet), and an ordered list of next steps
 with exit checks. It notes that issues 1, 2 and 3 are answered by ADR-004 and
 still open.
+
+## [2026-12-18] lint | ADR-004 against the two-leaf funding tree
+
+While drafting the requirements for pq-lightning-channels, its spec was read
+(document 3, section 3): since the owner's ruling of 2026-12-11 the funding
+tree has two leaves, `funding_ecc` and `funding_hybrid`, and the only PQC
+leaf contains `P_agg`. ADR-004 and assumption A4 describe the earlier
+three-leaf tree, so the merged proof would publish `P_agg` under the channel
+type as specified. ADR-004 gained a dated addendum, and `docs/next.md` a
+section on the mismatch and the fix the owner leans toward (`funding_hybrid`
+committing to `SHA256(P_agg)`), filed as pq-lightning-channels issue 83
+together with the reserved announcement leaves and the fresh-key rule.
+Issues 1, 2 and 3 here were closed with a pointer to ADR-004. The spec, Go,
+Lean and size tables are unchanged and still follow the three-leaf form.
+

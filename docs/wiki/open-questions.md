@@ -38,7 +38,11 @@ the funding-key proof and every `channel_announcement_2` size. Discussed in
 reveals only the PQC leaf, as the two SHRINCS funding keys and the hashes of
 the ECC and combined leaves, and that only the SHRINCS funding keys sign, in
 every phase, so that no P-521 funding key is published. The spec, Go
-encoding, Lean model and size tables follow it. Status: accepted. Discussed
+encoding, Lean model and size tables follow it. Status: accepted. On
+2026-12-18 it was found to assume the three-leaf tree that
+pq-lightning-channels replaced with two leaves on 2026-12-11; the fix the
+owner leans toward is pq-lightning-channels issue 83, and the handoff's
+first step amends this record. Discussed
 in [ADR-004](../adr/004-pqc-leaf-proof.md) and the
 [funding-key proof](concepts/funding-key-proof.md).
 
