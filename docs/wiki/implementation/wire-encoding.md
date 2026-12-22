@@ -34,7 +34,8 @@ spec keeps a PR 1371 field (`lnwire.ShortChannelID`, `lnwire.RawFeatureVector`,
 | `SigField` | The signature field: a scheme byte (`SchemeP521`, `SchemeShrincs`, `SchemeHybrid`) and the signature bytes to the end of the record. |
 | `IdentityRecord` | A node's identity as a TLV stream of its own: `P521Key` and `ShrincsKey`. `NodeID` is the tagged hash of the serialized stream; unknown records are kept and written back. |
 | `ShrincsKey` | Also the value of `funding_key_1` and `funding_key_2` of `channel_announcement_2`: one node's SHRINCS funding key, exactly 48 bytes. The P-521 funding keys are not sent. |
-| `PQCLeafPath` | The `pqc_leaf_path` record of `channel_announcement_2`: `combined_leaf_hash` then `ecc_leaf_hash`, the sibling hashes from the PQC leaf to the funding output's root, exactly 64 bytes. |
+| `ECCLeafHash` | The `ecc_leaf_hash` record of `channel_announcement_2`: the leaf hash of `funding_ecc`, exactly 32 bytes. |
+| `AggKeyHash` | The `agg_key_hash` record of `channel_announcement_2`: `SHA256(P_agg)`, exactly 32 bytes. |
 | `KemKeys` (a list of `KemKey`) | The `kem_keys` list: suite, usage bits (`KemUsageOnion`, `KemUsageTransport`), length and key. |
 | `BatchProof` | The `batch_proof` record: a leaf index and the hashes on the path. |
 
@@ -48,7 +49,7 @@ own placeholder, `MsgChannelUpdateBatch`, for the fifth.
 
 | Message | Go type | Message type | Compulsory record types |
 |---|---|---|---|
-| `channel_announcement_2` | `ChannelAnnouncement2` | 267 | 4, 6, 8, 10, 12, 14, 18, 20, 240, 242, 246, 248 |
+| `channel_announcement_2` | `ChannelAnnouncement2` | 267 | 4, 6, 8, 10, 12, 14, 18, 20, 22, 240, 242, 246, 248 |
 | `announcement_signatures_2` | `AnnounceSignatures2` | 260 | 0, 2, 4, 6, 10 |
 | `channel_update_2` | `ChannelUpdate2` | 271 | 2, 4 |
 | `channel_update_batch` | `ChannelUpdateBatch` | 273 (placeholder) | 2, 4, 6, 8, 240 |
@@ -69,20 +70,22 @@ signed range is dropped, since no signature covers it. Tests (run by
 rapid), the missing-record test above, a test of each of the three cases for
 unknown types, a check of the node id against the tagged hash written out by
 hand, a check that each record refuses a malformed value, and a test of the
-funding proof on whole messages: a funding key or PQC leaf path of the wrong
-length (including the old 115-byte record of both funding keys), a missing
-SHRINCS funding signature or one under a scheme byte other than `0x02`, and
-the removed P-521 funding signature types
-(244 in the announcement, 8 in `announcement_signatures_2`), which are now
-unknown even types, all fail to decode.
+funding proof on whole messages: a funding key, ECC leaf hash or aggregate
+key hash of the wrong length (including the old 115-byte record of both
+funding keys and the old 64-byte path of two hashes), either hash missing,
+the two hashes out of order, a missing SHRINCS funding signature or one under
+a scheme byte other than `0x02`, and the removed P-521 funding signature
+types (244 in the announcement, 8 in `announcement_signatures_2`), which are
+now unknown even types, all fail to decode.
 
 One consequence: a `channel_announcement_2` that carries PR 1371's
 `merkle_root_hash` (type 16) fails to decode, because this design does not
 define that type. The spec says a receiver ignores such a message.
 
 It does not implement the reader rules that relate fields to one another,
-such as the order of the two node ids, does not check the order or usage
-bits of `kem_keys`, and checks no signature. Those rules are in the spec
+such as the order of the two node ids, does not compute the funding root or
+the hybrid leaf, does not check the order or usage bits of `kem_keys`, and
+checks no signature. Those rules are in the spec
 and, for the encodings, in the [Lean model](../../formal/lean/README.md),
 which covers encodings only. Nothing here bears on the security of the
 design.

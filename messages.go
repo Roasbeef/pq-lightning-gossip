@@ -52,11 +52,12 @@ func extraProducers(extra lnwire.ExtraSignedFields) []tlv.RecordProducer {
 
 // ChannelAnnouncement2 announces a channel whose funding output is a tree of
 // scripts. Against PR 1371's message it carries the two nodes' identity
-// records in place of their public keys, the two SHRINCS funding keys and the
-// path from the PQC leaf they make to the root, so that a verifier can
-// recompute the root without learning the P-521 funding keys, one signature
-// per node in place of a single aggregate, and the two SHRINCS funding
-// signatures that prove control of the funding keys.
+// records in place of their public keys; the two SHRINCS funding keys, the hash
+// of the aggregate P-521 funding key and the hash of the ECC leaf, so that a
+// verifier can rebuild the hybrid leaf and the root without learning a P-521
+// funding key; one signature per node in place of a single aggregate; and the
+// two SHRINCS funding signatures that prove control of the SHRINCS funding
+// keys.
 type ChannelAnnouncement2 struct {
 	// ChainHash is the genesis hash of the chain. Absent means mainnet.
 	ChainHash tlv.OptionalRecordT[tlv.TlvType0, [32]byte]
@@ -85,9 +86,13 @@ type ChannelAnnouncement2 struct {
 	// Outpoint is the funding output.
 	Outpoint tlv.RecordT[tlv.TlvType18, lnwire.OutPoint]
 
-	// PQCLeafPath is the sibling hashes on the path from the PQC leaf to
-	// the funding output's root.
-	PQCLeafPath tlv.RecordT[tlv.TlvType20, PQCLeafPath]
+	// ECCLeafHash is the leaf hash of funding_ecc, the sibling of the
+	// hybrid leaf under the funding output's root.
+	ECCLeafHash tlv.RecordT[tlv.TlvType20, ECCLeafHash]
+
+	// AggKeyHash is the hash of the aggregate P-521 funding key that the
+	// hybrid leaf commits to.
+	AggKeyHash tlv.RecordT[tlv.TlvType22, AggKeyHash]
 
 	// NodeSignature1 is the first node's signature over the signed range.
 	NodeSignature1 tlv.RecordT[tlv.TlvType240, SigField]
@@ -116,8 +121,9 @@ func (c *ChannelAnnouncement2) AllRecords() []tlv.Record {
 	producers := []tlv.RecordProducer{
 		&c.ShortChannelID, tu64Record(&c.Capacity), &c.Identity1,
 		&c.Identity2, &c.FundingKey1, &c.FundingKey2, &c.Outpoint,
-		&c.PQCLeafPath, &c.NodeSignature1, &c.NodeSignature2,
-		&c.ShrincsFundingSignature1, &c.ShrincsFundingSignature2,
+		&c.ECCLeafHash, &c.AggKeyHash, &c.NodeSignature1,
+		&c.NodeSignature2, &c.ShrincsFundingSignature1,
+		&c.ShrincsFundingSignature2,
 	}
 	lnwire.AddOpt(&producers, c.ChainHash)
 	lnwire.AddOpt(&producers, c.Features)
@@ -144,8 +150,8 @@ func (c *ChannelAnnouncement2) Decode(r io.Reader, _ uint32) error {
 	typeMap, err := decodeRecords(
 		r, &chainHash, &features, &c.ShortChannelID,
 		tu64Record(&c.Capacity), &c.Identity1, &c.Identity2,
-		&c.FundingKey1, &c.FundingKey2, &c.Outpoint, &c.PQCLeafPath,
-		&c.NodeSignature1, &c.NodeSignature2,
+		&c.FundingKey1, &c.FundingKey2, &c.Outpoint, &c.ECCLeafHash,
+		&c.AggKeyHash, &c.NodeSignature1, &c.NodeSignature2,
 		&c.ShrincsFundingSignature1, &c.ShrincsFundingSignature2,
 	)
 	if err != nil {
@@ -156,8 +162,9 @@ func (c *ChannelAnnouncement2) Decode(r io.Reader, _ uint32) error {
 		typeMap, c.ShortChannelID.TlvType(), c.Capacity.TlvType(),
 		c.Identity1.TlvType(), c.Identity2.TlvType(),
 		c.FundingKey1.TlvType(), c.FundingKey2.TlvType(),
-		c.Outpoint.TlvType(), c.PQCLeafPath.TlvType(),
-		c.NodeSignature1.TlvType(), c.NodeSignature2.TlvType(),
+		c.Outpoint.TlvType(), c.ECCLeafHash.TlvType(),
+		c.AggKeyHash.TlvType(), c.NodeSignature1.TlvType(),
+		c.NodeSignature2.TlvType(),
 		c.ShrincsFundingSignature1.TlvType(),
 		c.ShrincsFundingSignature2.TlvType(),
 	)
