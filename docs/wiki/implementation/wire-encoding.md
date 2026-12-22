@@ -1,18 +1,18 @@
 ---
 title: The wire encoding
 type: implementation
-updated: 2026-12-17
+updated: 2026-12-21
 sources: [doc.go, records.go, messages.go, messages_test.go, go.mod, docs/spec/pq-gossip.md]
 ---
 
 # The wire encoding
 
-Package `pqgossip`, at the root of the module `github.com/roasbeef/pq-lightning-gossip`,
-holds the wire encodings of the records and messages the
-[spec](../../spec/pq-gossip.md) defines. It is an encoding and nothing more:
-there is no signing, no verification and no gossip logic, and it is not an
-implementation of the protocol. It exists so that
-[the size tool](size-tool.md) measures serialized messages instead of
+Package `pqgossip`, at the root of the module
+`github.com/roasbeef/pq-lightning-gossip`, holds the wire encodings of the
+records and messages the [spec](../../spec/pq-gossip.md) defines. It is an
+encoding and nothing more: there is no signing, no verification and no
+gossip logic, and it is not an implementation of the protocol. It exists so
+that [the size tool](size-tool.md) measures serialized messages instead of
 computing sizes by a formula. The type numbers, the `channel_update_batch`
 message type and the scheme identifiers are the spec's placeholders.
 
@@ -80,7 +80,9 @@ One consequence: a `channel_announcement_2` that carries PR 1371's
 `merkle_root_hash` (type 16) fails to decode, because this design does not
 define that type. The spec says a receiver ignores such a message.
 
-It does not implement the reader rules that relate fields to one another, such
-as the order of the two node ids, and it checks no signature. Those rules are
-in the spec and, for the encodings, in the [Lean model](../../formal/lean/README.md),
-which covers encodings only. Nothing here bears on the security of the design.
+It does not implement the reader rules that relate fields to one another,
+such as the order of the two node ids, does not check the order or usage
+bits of `kem_keys`, and checks no signature. Those rules are in the spec
+and, for the encodings, in the [Lean model](../../formal/lean/README.md),
+which covers encodings only. Nothing here bears on the security of the
+design.

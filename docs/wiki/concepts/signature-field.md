@@ -1,7 +1,7 @@
 ---
 title: The signature field
 type: concept
-updated: 2026-12-09
+updated: 2026-12-21
 sources: [docs/spec/pq-gossip.md, docs/adr/002-two-phase-signatures.md, docs/signatures.md]
 ---
 
@@ -13,7 +13,7 @@ its TLV record. Three schemes exist.
 | `scheme` | Name | `signature` | Phase |
 |---|---|---|---|
 | `0x01` | P-521 | 133 bytes (assumption A5) | One |
-| `0x02` | SHRINCS | 548 to 4,619 bytes stateful, 5,777 stateless | Two |
+| `0x02` | SHRINCS | 548 to 4,619 bytes stateful, 5,777 stateless | Two for node keys, one for funding keys |
 | `0x03` | P-521 then SHRINCS, both required | the two signatures in that order | One (P-521 half), two (both) |
 
 The hybrid is a scheme of its own, so each message has one signature per

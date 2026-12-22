@@ -1,45 +1,47 @@
 # pq-lightning-gossip
 
-Gossip and invoice authentication for Lightning on a base layer whose
-outputs are script trees with P-521 and SHRINCS signatures: which scheme
-signs `channel_announcement`, `channel_update`, `node_announcement` and
-invoices, how a node's identity carries over from P-521 to SHRINCS, how a
-channel announcement proves ownership of a script-tree funding output, and
-what it costs.
+Post-quantum gossip and invoice authentication for Lightning, on a base layer
+whose outputs are script trees with P-521 and
+[SHRINCS](https://github.com/SHRINCS/shrincs-bip/blob/f6ec72bce4835a4b881a759c464c34c1aeb6d7a8/SHRINCS.md)
+signatures. The spec is a delta on gossip version 2
+([BOLTs PR 1371](https://github.com/lightning/bolts/pull/1371)).
 
-This is a draft. There is no implementation of the protocol: no signing, no
-verification and no gossip logic. The repository holds an analysis, a draft
-spec written as a delta on gossip version 2 ([BOLTs PR
-1371](https://github.com/lightning/bolts/pull/1371)), decision records, a
-wiki, a Go package, `pqgossip`, with the wire encodings of the spec's records
-and messages, a size tool, `cmd/gossipsize`, that prints every size the spec
-quotes by serializing those messages, and a Lean model of the encodings. TLV types, message types, feature bits and scheme identifiers are
-placeholders. The base layer has no BIP text yet, so what the spec needs from
-it is listed as assumptions. Nothing about its security is proven, and the
-decision records are proposed, not accepted.
+This is a draft. The Go package encodes and decodes the messages; there's no
+signing, verification or gossip logic. TLV types, message types and feature
+bits are placeholders, the base layer has no BIP text yet, and nothing about
+the design's security is proven.
+
+> **Known mismatch.** The funding-key proof below is written against a
+> three-leaf funding tree. pq-lightning-channels has since moved to two
+> leaves, and the only post-quantum one contains the P-521 aggregate key, so
+> the proof as written would publish the key it means to hide. The proposed
+> fix, hashing that key in the script, is
+> [pq-lightning-channels issue 83](https://github.com/Roasbeef/pq-lightning-channels/issues/83).
+> The spec, code and sizes here change once it's settled
+> ([handoff](docs/next.md)).
 
 ## Why
 
-Gossip version 2 signs its messages with BIP 340 and proves that two nodes
-own a taproot funding output with one MuSig2 signature under the aggregate
-of the two node keys and the two funding keys. Both halves fall to a
-quantum attacker. They also do not carry over to the output type proposed in
-[Design for a Bitcoin cryptography upgrade](https://delvingbitcoin.org/t/design-for-a-bitcoin-cryptography-upgrade/3338):
-there is no secp256k1, there is no output key for a proof to be anchored to,
-MuSig2 has not been specified for P-521, and
-[SHRINCS](https://github.com/SHRINCS/shrincs-bip/blob/f6ec72bce4835a4b881a759c464c34c1aeb6d7a8/SHRINCS.md)
-has no aggregation at all. BOLT 11 invoices have a related problem: the
-public key can no longer be recovered from the signature, so the invoice
-has to carry what the verifier needs.
+Gossip version 2 signs with BIP 340 and proves that two nodes own a taproot
+output with one MuSig2 signature. Both fall to a quantum attacker, and
+neither carries over to the
+[proposed output type](https://delvingbitcoin.org/t/design-for-a-bitcoin-cryptography-upgrade/3338):
+it has no output key to anchor a proof to, and SHRINCS signatures don't
+aggregate. BOLT 11 has a related problem, since the public key can no longer
+be recovered from the signature.
 
-The spec keeps PR 1371's messages, field layout, block-height timestamps and
-signed-range rule, and changes four things: a node id becomes a hash of an
-identity record that commits to both a P-521 and a SHRINCS key, every
-signature carries a scheme byte, the ownership proof reveals only the
-funding tree's PQC leaf and the SHRINCS funding keys sign it, and `node_announcement_2`
-carries KEM keys for the onion ([pq-sphinx](https://github.com/Roasbeef/pq-sphinx))
-and the transport handshake. The analysis behind the choice of scheme is in
-[docs/signatures.md](docs/signatures.md).
+The spec keeps PR 1371's messages, layout, block-height timestamps and
+signed-range rule, and changes four things:
+
+1. **Node ids.** A node id is the hash of an identity record that commits to
+   both a P-521 and a SHRINCS key.
+2. **Signature agility.** Every signature carries a scheme byte: P-521
+   (`0x01`), SHRINCS (`0x02`) or both (`0x03`).
+3. **Ownership proof.** An announcement reveals only the funding tree's
+   post-quantum leaf, and the SHRINCS funding keys sign it.
+4. **KEM keys.** `node_announcement_2` carries separate KEM keys for the
+   onion ([pq-sphinx](https://github.com/Roasbeef/pq-sphinx)) and the
+   transport ([pq-bolt-noise](https://github.com/Roasbeef/pq-bolt-noise)).
 
 ```text
 node_id          = H_tag("lightning/node_id", identity_record)
@@ -51,192 +53,112 @@ pqc_leaf_path    = combined_leaf_hash (32) | ecc_leaf_hash (32)
 
 ## Two phases, one set of messages
 
-Phase one signs node signatures with P-521 only (scheme `0x01`, 133 byte
-signatures assumed; the funding signatures of an announcement are SHRINCS
-from the start, ADR-004), so SHRINCS libraries and their state handling have time to mature.
-Phase two adds SHRINCS (scheme `0x02`) and a hybrid (scheme `0x03`, the P-521
-signature first so a phase-one verifier can still check it) without
-changing any message. The node id commits to both keys from the day the node
-is created, so the move to phase two never changes an id. The cost of that
-choice is that a change to SHRINCS before it is final would force new node
-ids ([ADR-002](docs/adr/002-two-phase-signatures.md)).
+In phase one, nodes sign with P-521 only, which gives SHRINCS libraries and
+their state handling time to mature. (Funding signatures are SHRINCS from
+the start.) Phase two adds SHRINCS and the hybrid, with the P-521 signature
+first so a phase-one verifier can still check it. The node id commits to both
+keys from day one, so the move never changes an id
+([ADR-002](docs/adr/002-two-phase-signatures.md), proposed).
 
-Phase one has a known weakness. Until a verifier has seen a
-SHRINCS-bearing message from a node, an attacker who breaks P-521 can forge
-that node's messages, and once a verifier has seen one it ignores that
-node's P-521-only messages. When the P-521 cutover happens, after which
-scheme `0x01` is rejected from everyone, is open.
+The cost: until a verifier has seen a SHRINCS signature from a node, an
+attacker who breaks P-521 can forge that node's messages. And if SHRINCS
+changes before it's final, node ids change with it.
 
 ## The funding-key proof
 
-The funding output's tree has three leaves: an ECC leaf holding the
-aggregate of the two P-521 funding keys, a PQC leaf holding the two SHRINCS
-funding keys as a two-of-two, and a third leaf that needs both. Either of
-the first two can spend the whole output. The announcement reveals only the
-PQC leaf: each node's SHRINCS funding key, and the hashes of the other two
-leaves. A verifier rebuilds the PQC leaf, hashes up to the root and compares
-it with the output on chain, and then the two SHRINCS funding keys sign,
-each from a leaf of its tree reserved for announcements. No P-521 funding
-key is published, so an announced channel's ECC leaf stays behind a hash
-until it is spent, as an unannounced channel's does
-([ADR-004](docs/adr/004-pqc-leaf-proof.md), accepted, which amends
-[ADR-003](docs/adr/003-no-identity-leaf.md)). The two node signatures stay,
-since without them anyone could announce an output built from keys they
-hold under two other nodes' ids. An earlier design with an unspendable
-identity leaf was dropped (ADR-003).
-
-[docs/delegation.md](docs/delegation.md) explores the next step for the node
-key: an identity key that signs a short-lived gossip key and the KEM keys
-once an epoch, with leaves chosen from the epoch and the block height rather
-than from a counter on disk.
+An announcement carries each node's SHRINCS funding key and the hashes of the
+funding tree's other leaves. A verifier rebuilds the post-quantum leaf,
+hashes up to the root, compares it with the output on chain, and checks one
+signature per SHRINCS funding key. The goal is that no P-521 funding key
+appears, so that announcing a channel doesn't expose it to a quantum
+attacker. The two nodes sign too, or anyone could announce an output
+under someone else's node ids
+([ADR-004](docs/adr/004-pqc-leaf-proof.md), accepted).
 
 ## What it costs
 
-Sizes are measured by `cmd/gossipsize` and printed by `make sizes`. They
-assume a depth-16 stateful SHRINCS signature (789 bytes), a 5,777 byte
-stateless one, and a 133 byte P-521 signature, which is itself an
-assumption. Message sizes include the 2-byte type.
+Printed by `make sizes`, in bytes including the 2-byte type. A stateful
+SHRINCS signature is 789 bytes at depth 16 and a stateless one 5,777; a P-521
+signature is assumed to be 133. Funding signatures are assumed to come from a
+leaf at depth 2.
 
 | Message | PR 1371 | Phase one: P-521 | SHRINCS stateful | SHRINCS stateless | Hybrid, stateless |
 |---|---:|---:|---:|---:|---:|
 | `channel_announcement_2` | 259 | 1,871 | 3,187 | 23,589 | 23,855 |
 | `announcement_signatures_2` | 146 | 785 | 1,443 | 11,644 | 11,777 |
 | `channel_update_2` | 100 | 170 | 828 | 5,816 | 5,949 |
-| `node_announcement_2`, ML-KEM-768 onion key, ML-KEM-768+P521packed transport key | 148 | 2,752 | 3,410 | 8,398 | 8,531 |
+| `node_announcement_2` | 148 | 2,752 | 3,410 | 8,398 | 8,531 |
+| One channel (announcement, two updates) | 459 | 2,211 | 4,843 | 35,221 | 35,753 |
+| 50,000 channels | 23 MB | 111 MB | 242 MB | 1,761 MB | 1,788 MB |
 
-The largest message in the tool's tables is 23,855 bytes against the
-65,535 byte message limit, so nothing blocks SHRINCS on size. Per channel,
-meaning one announcement and two updates, the totals are 459 bytes today,
-2,211 bytes in phase one, 4,843 with stateful SHRINCS and 35,221 with
-stateless SHRINCS. For 50,000 channels that is 23 MB, 111 MB, 242 MB and
-1,761 MB.
+The `node_announcement_2` row has an ML-KEM-768 onion key and an
+ML-KEM-768+P521packed transport key.
 
-Two mitigations are specified. Most nodes cannot meet the SHRINCS state
-guide's rollback-resistance requirement, so stateless signing is the safe
-default, and it is large. The optional `channel_update_batch` signs all of a
-node's updates with one signature over a Merkle root: for a node with 100
-channels a stateless update costs 321 bytes batched against 5,816
-unbatched, and a depth-16 stateful node key refreshing every channel daily
-lasts 65,536 days at 1,000 channels batched instead of 65. The tool also
-prices the funding proof by option. The phase-one figures assume each
-SHRINCS funding signature comes from a leaf at depth 2 reserved for
-announcements, an illustrative choice; with stateless funding signatures a
-phase-one `channel_announcement_2` is 12,297 bytes.
+Stateful signatures are small but need a counter that never rolls back, which
+most nodes can't guarantee, so stateless is the safe default. Two things
+soften that:
 
-## Use
-
-The Go package `pqgossip` encodes and decodes the spec's messages. The
-commands that exist:
-
-```sh
-make sizes   # print the size tables the spec quotes
-make check   # Go format, vet and tests, the docs, and that the spec's tables match the tool
-make lean    # build the Lean model of the message encodings (needs elan)
-```
+- **Batching** (specified). `channel_update_batch` signs all of a node's
+  updates with one signature over a Merkle root. At 100 channels, a stateless
+  update costs 321 bytes instead of 5,816.
+- **Epoch keys** ([analysis only](docs/delegation.md)). The identity key signs
+  a short-lived gossip key and the KEM keys once an epoch, and leaves are
+  picked from the block height rather than a counter on disk.
 
 ## Formal Verification & Testing
 
-`make check` runs `gofmt`, `go vet` and `go test`, then checks that every
-relative link resolves, that every wiki page has frontmatter, appears in the
-index and has an inbound link, and that the tables between the `sizes:begin`
-and `sizes:end` markers in the spec are exactly the output of
-`cmd/gossipsize`. The Go tests round trip every message with generated
-contents, check that each message refuses to decode without a compulsory
-record, check the node id against a hash written out by hand, and check that
-each record refuses a malformed value. Every message size is the length of a
-message that was built and serialized, and the PR 1371 column is measured from
-lnd's own `lnwire` types. The key and signature lengths that go into the
-messages are the spec's assumptions and the figures cited from the SHRINCS
-specification, so the sizes are measurements of an encoding of the spec, not
-of a protocol implementation.
+`make check` round trips every message, checks that each decoder rejects
+missing and malformed records, and confirms that the spec's size tables are
+the tool's output. The PR 1371 column comes from lnd's own `lnwire` types. A
+[Lean model](docs/formal/lean/README.md) proves that the encodings round trip
+and are canonical and injective, and bounds the signature checks per
+announcement.
 
-A Lean 4 model in [docs/formal/lean](docs/formal/lean/README.md), built by
-`make lean` (not part of `make check`), machine checks that the five
-messages' encodings round trip, are canonical and injective, and have the
-stated lengths, and that its recomputed size tables agree with the numbers
-`cmd/gossipsize` prints.
-It also bounds the signature verifications for one `channel_announcement_2`.
-It models encodings only, with no hash, P-521 or SHRINCS, so it proves
-nothing about signatures, node ids or the security of the design. Five
-decoding rules the spec leaves open (seven before ADR-004 settled two) are
-tracked in
-[issue 18](https://github.com/Roasbeef/pq-lightning-gossip/issues/18).
+Both cover encodings only: no hashes, no signatures, no node ids. There are
+no test vectors, and signing time hasn't been measured. The spec's references
+to BIPs 340, 341 and 360 are from memory.
 
-What that does not give you:
+## Open questions
 
-- No implementation of the protocol (the Go package is an encoding only), no
-  test vectors, and no signing or verification time.
-  The SHRINCS specification gives 1,707,229 SHA-256 compressions for an
-  average stateless signature; it was not timed here.
-- No security proof and no formal model of the design's security. The Lean model
-  covers encodings only, and the security considerations in the spec are
-  arguments in prose.
-- The P-521 signature algorithm is not chosen, so the 133 byte signature is
-  an assumption. Gossip no longer needs MuSig2 on P-521; the channel's ECC
-  leaf still does.
-- A stateful SHRINCS funding key signs an announcement only from a leaf
-  reserved for announcements, which pq-lightning-channels has not yet
-  defined; until it does, the stateless path is the fallback.
-- The spec's references to BIPs 340, 341 and 360 were written from memory
-  and not checked against their text. The discussion on PR 1371 was not
-  read, and the spec has not been checked against the current
-  pq-lightning-channels design.
-- A node that was never announced and is reached by URI has no
-  announcement to learn KEM keys from.
+- **The two-leaf funding tree** (above), and what the ownership proof then
+  shows: the SHRINCS keys must approve a post-quantum spend, but can't spend
+  alone.
+- **Stateful signing.** Epoch certificates, a hardware counter, or stateless
+  with batching?
+- **Announcement leaves.** Which leaves of a SHRINCS funding key sign
+  announcements? Without reserved ones, a phase-one announcement is 12,297
+  bytes.
+- **The cutover.** When do verifiers stop accepting P-521 alone, and on what
+  signal?
+- **P-521 signatures.** The algorithm and encoding aren't chosen.
+- **Unannounced nodes.** What binds a node id to its KEM keys when there's no
+  announcement?
 
-[Open questions](docs/wiki/open-questions.md) lists all 21, each with what
-it blocks. They are tracked as GitHub issues in this repository, linked
-from that page.
+The full list, with the issue that tracks each, is on the
+[open questions page](docs/wiki/open-questions.md).
 
 ## Documents
 
-- [Handoff](docs/next.md): where things stand, what is proposed and what is
-  next.
-- [Signatures for gossip and invoices](docs/signatures.md): the analysis
-  and the two-phase plan.
-- [Draft spec](docs/spec/pq-gossip.md): node identity, agile signatures, KEM
-  keys, the funding-key proof, the messages, batching, sizes and invoices.
-- [Decision records](docs/adr/README.md): ADR-001 (superseded), ADR-002,
-  ADR-003 and ADR-004.
-- [Delegated gossip keys](docs/delegation.md): an analysis of epoch
-  certificates for the node key and the KEM keys.
-- [Wiki overview](docs/wiki/overview.md) and the [index](docs/index.md) of
+- [Specification](docs/spec/pq-gossip.md): the draft messages and rules.
+- [Signatures for gossip and invoices](docs/signatures.md): why SHRINCS, and
+  the two phases.
+- [Delegated gossip keys](docs/delegation.md): epoch certificates, and what
+  a zero-knowledge ownership proof would need.
+- [Decision records](docs/adr/README.md), the
+  [wiki overview](docs/wiki/overview.md) and the [index](docs/index.md) of
   every document.
-- [Log](docs/log.md): the append-only record of changes and source reads.
+- [Handoff](docs/next.md): where things stand and what's next.
 
-## Layout
-
-```text
-README.md        This file.
-AGENTS.md        The rules for the documents and the Go code.
-Makefile         make check, make sizes, make lean.
-*.go             Package pqgossip: the wire encodings of the messages.
-cmd/gossipsize/  Prints the size tables the spec quotes.
-scripts/         doc_check.sh.
-docs/formal/lean The Lean model of the message encodings.
-docs/            Spec, analysis, ADRs, handoff, log, raw pointers and the wiki.
-```
-
-## Related
-
-[pq-sphinx](https://github.com/Roasbeef/pq-sphinx) is the onion, and its
-suites decide the KEM keys `node_announcement_2` carries.
-[pq-bolt-noise](https://github.com/Roasbeef/pq-bolt-noise) is the transport
-handshake that uses the same keys.
-[pq-lightning-channels](https://github.com/Roasbeef/pq-lightning-channels)
-is the channel state machine and the funding output, and it must define the
-PQC leaf's script and the tree's shape, which the proof recomputes, and
-reserve announcement leaves in each SHRINCS funding key.
+The funding output itself belongs to
+[pq-lightning-channels](https://github.com/Roasbeef/pq-lightning-channels).
 
 ## Checks
 
 ```sh
-make check   # Go format, vet and tests, doc links, wiki frontmatter and index, and the spec's size tables
+make check   # gofmt, vet, tests, docs, and the spec's size tables
 make sizes   # the size tables
-make lean    # the Lean model, separate from check
+make lean    # the Lean model (needs elan)
 ```
-
-`check` and `sizes` need bash and Go; `lean` needs elan.
 
 ## License
 

@@ -1,7 +1,7 @@
 ---
 title: Overview
 type: overview
-updated: 2026-12-09
+updated: 2026-12-21
 sources: [README.md, doc.go, cmd/gossipsize/main.go, docs/next.md, docs/formal/lean/README.md, docs/signatures.md, docs/spec/pq-gossip.md, docs/adr/README.md]
 ---
 
@@ -34,33 +34,33 @@ handshake is pq-bolt-noise, the channel type and its funding output are
 pq-lightning-channels, and this repository is gossip and invoice
 authentication. The onion and the transport use KEMs, and gossip publishes
 their static public keys, so gossip is how a sender finds the key to
-encapsulate to. The channel type defines the three-leaf funding tree whose
-root a channel announcement must reproduce, which is a requirement this
-repository puts on pq-lightning-channels (see [open questions](open-questions.md)).
+encapsulate to. The channel type defines the funding tree whose
+root a channel announcement must reproduce. The spec still assumes its
+earlier three-leaf form (see [the handoff](../next.md)).
 
 ## Where it stands
 
 The work is in two [phases](concepts/phases-and-cutover.md). Phase one signs
 node signatures with P-521 only; an announcement's funding signatures are
-SHRINCS from the start (ADR-004). Phase two adds SHRINCS, through a hybrid scheme, without
-changing any message. The analysis in `docs/signatures.md` concludes that
-SHRINCS is enough for gossip and invoices with no second post-quantum scheme,
-and says what phase one gives up. Three
-[decision records](../adr/README.md) exist: ADR-001 is superseded, and
-ADR-002 and ADR-003 are proposed and wait for the owner's ruling. The
-handoff, [docs/next.md](../next.md), lists what to do next.
+SHRINCS from the start (ADR-004). Phase two adds SHRINCS, through a hybrid
+scheme, without changing any message. The analysis in `docs/signatures.md`
+concludes that SHRINCS is enough for gossip and invoices with no second
+post-quantum scheme, and says what phase one gives up. Four [decision
+records](../adr/README.md) exist: ADR-001 is superseded, ADR-002 and ADR-003
+are proposed, and ADR-004 is accepted. The handoff,
+[docs/next.md](../next.md), lists what to do next.
 
 A [Lean 4 model](../formal/lean/README.md), built by `make lean`, machine
 checks that each message's encoding round trips, is canonical and injective,
 and has the stated length, and that its recomputed size tables agree with the
-numbers `cmd/gossipsize` prints. It covers encodings only, with no hash, P-521 or SHRINCS, and it found
-seven decoding rules the spec left open, five of them still open after
-ADR-004, listed in
+numbers `cmd/gossipsize` prints. It covers encodings only, with no hash,
+P-521 or SHRINCS. Five decoding rules it found open are Q19 of the
 [open questions](open-questions.md).
 
-Sizes are measured from serialized messages by [cmd/gossipsize](implementation/size-tool.md), and
-`make check` fails if the tables in the spec are stale. The facts the spec
-needs from the base layer are listed as [assumptions](concepts/base-layer-assumptions.md).
+Sizes are measured from serialized messages by
+[cmd/gossipsize](implementation/size-tool.md), and `make check` fails if the
+tables in the spec are stale. The facts the spec needs from the base layer
+are listed as [assumptions](concepts/base-layer-assumptions.md).
 
 ## Where to read next
 

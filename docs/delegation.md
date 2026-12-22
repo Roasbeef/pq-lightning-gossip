@@ -5,7 +5,9 @@ has adopted. Nothing here is implemented, and nothing about its security is
 proven. It follows [ADR-004](adr/004-pqc-leaf-proof.md), which moves the
 funding proof to the SHRINCS funding keys, and asks the next question: can
 the identity key's signing be made stateful and small, without the node
-keeping a counter for its whole life?
+keeping a counter for its whole life? Where it says that gossip hides the
+P-521 funding keys, it assumes ADR-004's three-leaf tree, which
+pq-lightning-channels has since replaced (see [the handoff](next.md)).
 
 SHRINCS figures are copied from [docs/signatures.md](signatures.md), which
 copies them from the SHRINCS specification at the commit it cites.
@@ -84,8 +86,8 @@ each lower tree lives for one epoch.
 
 ## The design: an epoch certificate
 
-An epoch is a fixed number of blocks, for example 2,016. For epoch e, a node
-publishes a certificate signed by its identity SHRINCS key:
+An epoch is a fixed number of blocks, for example 2,016 (illustrative). For
+epoch e, a node publishes a certificate signed by its identity SHRINCS key:
 
     gossip_cert = epoch (u32) || reissue (u8) || gossip_key || kem_keys
 
@@ -144,26 +146,25 @@ stateless path.
 | Leaf reuse detectable by a verifier | Only by comparing signatures | Two messages of one kind at one height under one gossip key |
 
 **KEM keys belong in the certificate, one for each use.** The transport and
-the onion use the node's static KEM keys. The certificate carries them in the
-spec's [`kem_keys`](spec/pq-gossip.md#kem-keys) encoding, whose usage bits
-already tell an onion key from a transport key, and a node should use a
-separate key pair for each, since they are rotated for different reasons. A
-KEM onion key gives no forward secrecy: whoever later holds its secret can
-decrypt every onion recorded for it. Rotating it each epoch bounds what one
-leaked key exposes to one epoch's traffic, and gives replay protection a
-natural reset, since a node can drop the replay set of a retired key. The
-transport handshake's ephemeral KEM already gives forward secrecy, so
-rotating the static transport key mainly bounds how long a leaked key lets
-someone answer as the node. Anything that embeds a node's onion key for
-longer than an epoch stops working when the key rotates; whether that
-includes a blinded path in a long-lived offer depends on how pq-sphinx does
-route blinding, which was not checked. Putting the keys in the identity record would make
-each rotation a new node id. Putting them in the certificate binds them to
-the node id through the identity key, rotates them with the epoch, and lets
-a node keep the previous epoch's secret for a grace period while senders
-move over. This is argued, not measured, and it changes an assumption of
-pq-sphinx and pq-bolt-noise, which treat the KEM key as static for the
-node's life.
+the onion use the node's static KEM keys. The certificate carries them in
+the spec's [`kem_keys`](spec/pq-gossip.md#kem-keys) encoding, whose usage
+bits already tell an onion key from a transport key, and a node must use a
+separate key pair for each (ruled 2026-12-21), since they are rotated for
+different reasons. A KEM onion key gives no forward secrecy: whoever later
+holds its secret can decrypt every onion recorded for it. Rotating it each
+epoch bounds what one leaked key exposes to one epoch's traffic, and gives
+replay protection a natural reset, since a node can drop the replay set of a
+retired key. The transport handshake's ephemeral KEM already gives forward
+secrecy, so rotating the static transport key mainly bounds how long a
+leaked key lets someone answer as the node. Anything that embeds a node's
+onion key for longer than an epoch stops working when the key rotates;
+whether that includes a blinded path in a long-lived offer depends on how
+pq-sphinx does route blinding, which was not checked. Putting the keys in
+the identity record would make each rotation a new node id. Putting them in
+the certificate binds them to the node id through the identity key, rotates
+them with the epoch, and lets a node keep the previous epoch's secret for a
+grace period while senders move over. This is argued, not measured, and it
+needs both protocols to accept a key that changes every epoch.
 
 **The certificate can travel without gossip.** A node reached by URI, which
 was never announced (Q13), can send its identity record and current
@@ -208,30 +209,26 @@ thing for the owner to weigh.
   one gossip key are proof of a reused leaf. A verifier could drop the
   certificate and wait for a reissue. Whether to act on it, and whether to
   relay the evidence, is not settled.
-- **Deterministic signing is settled.** SHRINCS's stateful path has no
-  random input, so re-signing the same message from the same leaf gives the
-  same bytes (above). Earlier versions of this note left it unchecked.
 - **Batching becomes required** for stateful gossip signing under this
   design, since the leaf rule allows one batch per block. That settles part
   of Q17 in one direction.
-- **The epoch length** trades certificate traffic against how long a leaked
-  gossip key or KEM key lasts. 2,016 blocks is illustrative.
 
 ## The funding keys: delegation is not needed
 
-The question that led to this note was whether the funding keys, too, need
-a delegation scheme to avoid being exposed. After ADR-004 they do not. The P-521 funding
-keys are never published by gossip. The SHRINCS funding keys are published,
-which is argued, not proven, to be harmless for a hash-based key, and each
-signs once per announcement from a leaf reserved for announcements, whose
-index is the number of times that key has been announced. That number is
-channel state the node already keeps, and like any stored state it can roll
-back with a restore, which is why the spec has a node that cannot tell which
-leaves are used sign statelessly. A delegation leaf in the funding tree (an
-unspendable leaf committing to an announcement-only key) would separate the
-announcement signer from the spending keys, but it is the identity leaf the
-owner ruled out in ADR-003, and ADR-004 gets the same separation for the
-P-521 keys without changing the tree.
+The question that led to this note was whether the funding keys, too, need a
+delegation scheme to avoid being exposed. After ADR-004 they do not. The
+P-521 funding keys are never published by gossip. The SHRINCS funding keys
+are published, which is argued, not proven, to be harmless for a hash-based
+key, and each signs once per announcement from a leaf reserved for
+announcements, whose index is the number of times that key has been
+announced. That number is channel state the node already keeps, and like any
+stored state it can roll back with a restore, which is why the spec has a
+node that cannot tell which leaves are used sign statelessly. A delegation
+leaf in the funding tree (an unspendable leaf committing to an
+announcement-only key) would separate the announcement signer from the
+spending keys, but it is the identity leaf the owner ruled out in ADR-003,
+and ADR-004 gets the same separation for the P-521 keys without changing the
+tree.
 
 ## Pre-committing the epoch keys instead
 
@@ -278,7 +275,8 @@ the spec depends on it.
 1. Whether gossip moves to epoch certificates, which reshapes ADR-002's
    phases more than any message.
 2. If so, where the certificate travels (`node_announcement_2`, each batch,
-   or the handshake as well), and the epoch length.
+   or the handshake as well), and the epoch length, which trades
+   certificate traffic against how long a leaked key lasts.
 3. Whether KEM keys rotate with the epoch, which needs agreement from
    pq-sphinx and pq-bolt-noise.
 4. Whether the rules that remove signing state (a protocol-wide origin

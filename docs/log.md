@@ -318,3 +318,19 @@ and an ML-KEM-768+P521packed transport key (1,250 bytes, from
 pq-bolt-noise's suite table): 2,752 bytes in phase one. `make check` and
 `make lean` pass. Suite identifiers stay open (#11).
 
+
+## [2026-12-21] lint | Documentation review, and a shorter README
+
+Every document outside `docs/raw/` was read against the code, the size tool
+and pq-lightning-channels' current spec. The README is rewritten and
+shorter. Every current-state page that described the three-leaf funding tree
+now says that pq-lightning-channels replaced it and points to the handoff;
+the design itself is unchanged and waits for the owner. Corrected: ADR-004
+was still described as unaccepted in the spec's open questions, the handoff
+said issues 1, 2 and 3 were open, and the KEM key sizes and suite identifiers
+were attributed to pq-sphinx alone. A5 and Q4 record that
+pq-lightning-channels provisionally uses 66-byte P-521 keys and 132-byte
+signatures, where this repository assumes 67 and 133. In the open questions,
+Q9 is now the two-leaf amendment, and Q5, Q6, Q11 and Q20 move to a short
+settled list. No code, sizes or models change. `make check` passes;
+`make lean` was not rerun.
