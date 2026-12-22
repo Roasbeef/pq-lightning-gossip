@@ -100,17 +100,6 @@ the verifier's root check. Discussed in
 [base-layer assumptions](concepts/base-layer-assumptions.md).
 Tracked in [#10](https://github.com/Roasbeef/pq-lightning-gossip/issues/10).
 
-**Q22. Whether a splice through `funding_hybrid` needs fresh P-521 funding
-keys.** Since [ADR-005](../adr/005-hybrid-leaf-proof.md) the hybrid leaf holds
-only `SHA256(P_agg)`, and a spend through it shows `P_agg` in the witness. A
-splice that keeps the same P-521 funding keys has then published the key that
-the new output's announcement hides. The requirement on pq-lightning-channels
-asks for fresh keys only after a spend through `funding_ecc`. Blocks: the
-claim that a spliced channel's announcement hides `P_agg`. Discussed in the
-[spec](../spec/pq-gossip.md#what-the-announcement-reveals-about-the-channel).
-Not tracked yet; the existing requirement is part 3 of pq-lightning-channels
-[#83](https://github.com/Roasbeef/pq-lightning-channels/issues/83).
-
 **Q10. Which leaves of a SHRINCS funding key sign announcements.** The
 channel design has leaf n sign commitment number n, so an announcement has
 no commitment number to sign under. The spec (under ADR-004) requires leaves

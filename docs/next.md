@@ -50,7 +50,7 @@ Nothing about the design's security is proven.
 | Wire encoding | `*.go`, [wire encoding](wiki/implementation/wire-encoding.md) | Every message encodes and decodes; scheme checks on funding signatures. |
 | Size tool | `cmd/gossipsize`, [size tool](wiki/implementation/size-tool.md) | Prints every size table in the spec; `make check` compares them. |
 | Lean model | [formal/lean/README.md](formal/lean/README.md) | Encodings only: round trip, canonical decoding, injectivity, length, size tables by `#guard`, verification counts. Run by `make lean`, not by `make check`. |
-| Wiki | [index.md](index.md) | Concept, implementation and source pages; [open questions](wiki/open-questions.md) Q1 to Q22. |
+| Wiki | [index.md](index.md) | Concept, implementation and source pages; [open questions](wiki/open-questions.md) Q1 to Q21. |
 
 ## What ADR-004 and ADR-005 settled
 
@@ -115,7 +115,6 @@ output is the channel with a zero-knowledge proof.
 | Five decoding rules the Lean model had to choose | The spec's verifier rules | Issue 18 |
 | The P-521 signature algorithm and encoding | Every phase-one size (133 bytes assumed; pq-lightning-channels provisionally uses 132) | Issue 8 |
 | The base layer's hashing, leaf versions and witness version (A1 to A3), and the PQC script and tree shape (A4) | Test vectors, the root computation | Issues 5 and 10 |
-| Whether a splice through `funding_hybrid` needs fresh P-521 funding keys | Hiding `P_agg` for a spliced channel | Q22 |
 | Which leaves of a SHRINCS funding key are reserved for announcements | Stateful funding signatures; until then, the stateless path | pq-lightning-channels issues 1 and 83 |
 | Whether SHRINCS changes before it is final | Node ids commit to a SHRINCS key from phase one | Issue 9 |
 | When and how the P-521 cutover happens | Phase two | Issue 7 |
@@ -142,9 +141,9 @@ pq-lightning-channels must:
   closing-leaf layout (pull request 38, `Join(Balanced(d), Unbalanced(c-1))`
   in `pqsig/closing.go`, built on btcd's typed tree layouts) is the natural
   place: announcement leaves near the root, like closing leaves;
-- use fresh P-521 funding keys for a new output after a spend through the
-  ECC leaf. Whether a spend through `funding_hybrid` needs the same is Q22,
-  and has not been asked for.
+- use fresh P-521 funding keys for the new output of every splice. A splice
+  spends the old output through one leaf or the other, and both reveal
+  `P_agg`. Issue 83 as filed names only a spend through the ECC leaf.
 
 All three were filed on 2026-12-18 as pq-lightning-channels
 [issue 83](https://github.com/Roasbeef/pq-lightning-channels/issues/83).
@@ -181,9 +180,9 @@ node.
    (issue 83, part 1). Exit: its document 3, FO3, has the script above, and
    the spec's A4 and reference 7 cite the commit; or `HybridLeaf` is changed
    to what landed.
-2. Settle Q22 with pq-lightning-channels, and follow parts 2 and 3 of issue
-   83: the reserved announcement leaves and the fresh-key rule. Exit: the
-   spec cites its rules for both, and Q22 is settled.
+2. Follow parts 2 and 3 of issue 83: the reserved announcement leaves, and
+   fresh P-521 funding keys for every splice, which part 3 as filed is too
+   narrow for. Exit: the spec cites pq-lightning-channels' rules for both.
 3. Fix the announcement leaf depth once step 2 settles. Exit: the size
    tool's `announcementLeafDepth` matches that layout, the tables are
    regenerated, and `make check` and `make lean` exit 0.

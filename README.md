@@ -126,8 +126,6 @@ to BIPs 340, 341 and 360 are from memory.
 
 ## Open questions
 
-- **Fresh P-521 keys.** A splice through either leaf reveals `P_agg`. Must
-  the new output always use new P-521 funding keys?
 - **Stateful signing.** Epoch certificates, a hardware counter, or stateless
   with batching?
 - **Announcement leaves.** Which leaves of a SHRINCS funding key sign

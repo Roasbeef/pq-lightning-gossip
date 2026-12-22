@@ -320,9 +320,9 @@ this note had not read changed the following.
 ## Open questions
 
 The ownership proof is specified in the spec as the SHRINCS funding keys'
-signatures with the revealed hybrid leaf (ADR-004, amended by ADR-005). Two
-questions are left open there: which leaves of a SHRINCS funding key are
-reserved for announcements, and when a splice needs fresh P-521 funding keys.
+signatures with the revealed hybrid leaf (ADR-004, amended by ADR-005). One
+question is left open there: which leaves of a SHRINCS funding key are
+reserved for announcements.
 [docs/delegation.md](delegation.md) explores delegating the node key's
 signing to a short-lived gossip key. `channel_update` batching is specified
 as an optional extension. The questions still open from this note:

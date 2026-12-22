@@ -353,8 +353,10 @@ output. That was false for the two-leaf tree and is removed. The spec,
 ADR-005, the README and the funding-key proof and security pages now say what
 the proof shows, that both announcing keys must approve every spend through
 the hybrid leaf, and what it does not. The out-of-date warnings are gone. Q9
-is settled, and Q22 is new: a splice through `funding_hybrid` now reveals
-`P_agg` too, which the fresh-key requirement does not cover.
+is settled. The requirement of fresh P-521 funding keys now covers every
+splice, since a splice spends the old output through one leaf or the other and
+both reveal `P_agg`; it named only the ECC leaf. The spec's link definitions,
+which had been run together on shared lines, are one per line again.
 
 Read for this: pq-lightning-channels' document 3, sections 2, 3 and 9, at
 `5a93592`, and issue 83. Its FO3 did not have the hash yet, so this depends

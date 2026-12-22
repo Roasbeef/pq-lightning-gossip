@@ -40,8 +40,8 @@ compares the result with the output's root. The channel type orders the two
 SHRINCS keys in the script as byte strings, lesser first, and the
 announcement orders them by node id, so the verifier sorts them.
 
-Who signs, the reserved announcement leaves, the stateless fallback and the
-requirement of fresh P-521 funding keys stay as ADR-004 has them. The spec's
+Who signs, the reserved announcement leaves and the stateless fallback stay
+as ADR-004 has them. The spec's
 [funding-key proof](../spec/pq-gossip.md#the-funding-key-proof) is the
 normative text.
 
@@ -72,12 +72,10 @@ removes.
 high-entropy key, and is argued, not proven. Any spend reveals `P_agg`:
 through `funding_ecc` in the script, through `funding_hybrid` in the witness.
 
-**Fresh keys may be needed more often.** The requirement on
-pq-lightning-channels asks for fresh P-521 funding keys after a spend through
-the ECC leaf. A splice through `funding_hybrid` that keeps them now has the
-same effect on the new output's hiding. The requirement is unchanged here;
-whether to widen it is open (Q22 of the
-[open questions](../wiki/open-questions.md)).
+**Every splice needs fresh P-521 funding keys.** ADR-004 asked for them after
+a spend through the ECC leaf. A splice spends the old output through one leaf
+or the other, and both reveal `P_agg`, so the requirement on
+pq-lightning-channels covers every splice.
 
 **Size.** Two 32-byte records take 2 bytes more than one 64-byte record.
 Measured by `cmd/gossipsize`: `channel_announcement_2` in phase one is 1,873

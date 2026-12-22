@@ -59,7 +59,8 @@ tie of the keys to two node ids. No P-521 key is published, so `P_agg` stays
 hidden until a spend, as an unannounced channel's does. This is argued, not
 proven, and rests on the preimage resistance of SHA-256 over a high-entropy
 key. Any spend reveals `P_agg`: through `funding_ecc` in the script, through
-`funding_hybrid` in the witness. So the hiding fails for an output that
-reuses P-521 funding keys from an earlier, spent one. An unannounced channel
+`funding_hybrid` in the witness. A splice is always such a spend, so
+every splice needs fresh P-521 funding keys, or the new output hides a key
+that is already on chain. An unannounced channel
 reveals nothing and can be announced later without a splice. The open points
-are in [open questions](../open-questions.md) (Q8, Q10, Q22).
+are in [open questions](../open-questions.md) (Q8, Q10).

@@ -694,13 +694,13 @@ unannounced channel. This rests on the preimage resistance of SHA-256 over a
 high-entropy key, in `agg_key_hash` and in the leaf hash, and is argued, not
 proven.
 
-It also holds only if no earlier spend has revealed `P_agg`. A splice that
-spends the old output through `funding_ecc` and keeps the same P-521 funding
-keys in the new output has published `P_agg` on chain. Fresh P-521 funding
-keys for each output after such a spend are a requirement on
-pq-lightning-channels. A splice through `funding_hybrid` publishes `P_agg`
-too, and that requirement does not cover it
-([Open questions](#open-questions)). The SHRINCS keys are hash-based, and
+It also holds only if no earlier spend has revealed `P_agg`. A splice spends
+the old funding output, through one leaf or the other, so it always publishes
+the old `P_agg`. If the new output kept the same P-521 funding keys, its
+announcement would hide a key that is already on chain. So every splice needs
+fresh P-521 funding keys, which is a requirement on pq-lightning-channels
+([issue 83](https://github.com/Roasbeef/pq-lightning-channels/issues/83),
+part 3, which as filed names only a spend through `funding_ecc`). The SHRINCS keys are hash-based, and
 publishing them is not argued to weaken them.
 
 An unannounced channel reveals nothing: its tree has the same two leaves as
@@ -1235,7 +1235,6 @@ No P-521 funding key signs gossip.
 | The suite identifiers, for the onion's and the transport's suites. | Which `kem_keys` a node must send. |
 | When, and by what signal, the P-521 cutover happens. | The end state of phase two: until it happens, a verifier that has not yet seen a node's SHRINCS signature can be fed forged P-521 messages for it. |
 | Which leaves of a SHRINCS funding key sign announcements. [Who signs](#who-signs) requires leaves the channel type reserves for them, and pq-lightning-channels has reserved none. Until then an announcement signs with the stateless path. | Stateful funding signatures, and so small announcements. |
-| Whether a splice through `funding_hybrid` must also use fresh P-521 funding keys. It reveals `P_agg`, and the requirement on pq-lightning-channels ([issue 83](https://github.com/Roasbeef/pq-lightning-channels/issues/83), part 3) covers only a spend through `funding_ecc`. | Whether `P_agg` stays hidden in the announcement of a spliced channel. |
 | A node that was never announced and is reached by URI has no `node_announcement` to read its keys from. How such a peer's identity record and KEM keys are learned, and how a node id is bound to a transport static key then. A legacy `node_announcement` carrying the keys in a TLV is signed by the legacy node key; how that signature is tied to an identity record's node id is not specified here. | Connecting to unannounced nodes by URI, and using legacy announcements as the bootstrap. Owned with pq-bolt-noise. |
 | Where a routing node keeps the state counter of its node key. The SHRINCS state guide says a filesystem or an SQL database alone is not suitable. | Recommending stateful gossip signing at all. With batching, stateless signing may be the better default. |
 | Whether batching becomes mandatory for phase-two verifiers, and how gossip queries ask for a batch. | Relying on batching to make stateless signing affordable. |
@@ -1270,11 +1269,9 @@ No P-521 funding key signs gossip.
 8. pq-bolt-noise, `docs/design.md`, "Node identity and keys".
 9. BIP 340, BIP 341, BIP 360, recalled for A1 and A2, not re-read.
 
-[pr1371]: https://github.com/lightning/bolts/pull/1371 [delving]:
-https://delvingbitcoin.org/t/design-for-a-bitcoin-cryptography-upgrade/3338
-[shrincs]:
-https://github.com/SHRINCS/shrincs-bip/blob/f6ec72bce4835a4b881a759c464c34c1aeb6d7a8/SHRINCS.md
-[shrincs-state]:
-https://github.com/SHRINCS/shrincs-bip/blob/f6ec72bce4835a4b881a759c464c34c1aeb6d7a8/docs/state.md
-[pq-sphinx]: https://github.com/Roasbeef/pq-sphinx [pq-sphinx-spec]:
-https://github.com/Roasbeef/pq-sphinx/blob/main/docs/spec/pq-onion-routing.md
+[pr1371]: https://github.com/lightning/bolts/pull/1371
+[delving]: https://delvingbitcoin.org/t/design-for-a-bitcoin-cryptography-upgrade/3338
+[shrincs]: https://github.com/SHRINCS/shrincs-bip/blob/f6ec72bce4835a4b881a759c464c34c1aeb6d7a8/SHRINCS.md
+[shrincs-state]: https://github.com/SHRINCS/shrincs-bip/blob/f6ec72bce4835a4b881a759c464c34c1aeb6d7a8/docs/state.md
+[pq-sphinx]: https://github.com/Roasbeef/pq-sphinx
+[pq-sphinx-spec]: https://github.com/Roasbeef/pq-sphinx/blob/main/docs/spec/pq-onion-routing.md
