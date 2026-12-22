@@ -1,7 +1,7 @@
 ---
 title: Gossip key delegation
 type: concept
-updated: 2026-12-17
+updated: 2026-12-21
 sources: [docs/delegation.md, docs/adr/004-pqc-leaf-proof.md, docs/spec/pq-gossip.md]
 ---
 
@@ -31,9 +31,9 @@ certificate at 660 bytes.
 
 What it would change: KEM keys rotate per epoch and are bound to the node id
 by the certificate, with separate onion and transport key pairs since they
-rotate for different reasons, which bounds what a leaked onion key exposes; an
-unannounced node can send its certificate in the handshake (Q13); and the
-phase moves from each message to the certificate, which can name a P-521
+rotate for different reasons, which bounds what a leaked onion key exposes;
+an unannounced node can send its certificate once the handshake is done
+(Q13); and the phase moves from each message to the certificate, which can name a P-521
 gossip key under a SHRINCS root in phase one. Open points: where the
 certificate travels, how a verifier treats two messages from one leaf, and
 whether the rules that remove signing state are acceptable. The

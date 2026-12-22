@@ -131,8 +131,9 @@ to BIPs 340, 341 and 360 are from memory.
 - **The cutover.** When do verifiers stop accepting P-521 alone, and on what
   signal?
 - **P-521 signatures.** The algorithm and encoding aren't chosen.
-- **Unannounced nodes.** What binds a node id to its KEM keys when there's no
-  announcement?
+- **Unannounced nodes.** The URI carries the hash of the transport key, which
+  the handshake checks (pq-bolt-noise ADR-005), so connecting needs nothing
+  from gossip. What then binds the node id, and the onion key, to it?
 
 The full list, with the issue that tracks each, is on the
 [open questions page](docs/wiki/open-questions.md).

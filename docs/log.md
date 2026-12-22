@@ -334,3 +334,15 @@ signatures, where this repository assumes 67 and 133. In the open questions,
 Q9 is now the two-leaf amendment, and Q5, Q6, Q11 and Q20 move to a short
 settled list. No code, sizes or models change. `make check` passes;
 `make lean` was not rerun.
+
+## [2026-12-21] change | Node URIs carry the transport id
+
+pq-bolt-noise's ADR-005 settled how a node is reached: the URI carries a
+32-byte hash of the node's transport static key, which the handshake uses as
+a pre-shared key and checks against the key it receives. The handshake
+carries no identity record or signature. Q13, the spec's open question on
+unannounced nodes and the note in `docs/delegation.md` on sending the
+certificate without gossip now say so, as do the README's open questions
+and the gossip key delegation page. What stays open is binding an
+unannounced node's node id to its transport key, which can happen after the
+handshake.
