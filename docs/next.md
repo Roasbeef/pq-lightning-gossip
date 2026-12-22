@@ -27,7 +27,7 @@ there. If the script lands in any other form, `HybridLeaf` in the
 
 The proof also shows less than ADR-004 said. Both announcing SHRINCS keys
 must approve every spend through `funding_hybrid`, but they cannot spend
-alone, and a verifier cannot check who holds `P_agg` or what `ecc_leaf_hash`
+alone, and a verifier cannot check who can sign for `P_agg` or what `ecc_leaf_hash`
 hides. The spec's section on
 [what the proof shows](spec/pq-gossip.md#what-the-proof-shows-and-what-it-does-not)
 has the limits. Do not describe the proof as showing that the announcers can

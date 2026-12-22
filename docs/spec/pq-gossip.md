@@ -565,8 +565,8 @@ approve every spend through `funding_hybrid`**. This is argued, not proven.
 The proof does not show more than that:
 
 - **The announcers may be unable to spend.** `funding_hybrid` also needs a
-  signature under `P_agg`. A verifier cannot check that the announcers hold
-  `P_agg`, or that `agg_key_hash` is the hash of a key at all. Hiding `P_agg`
+  signature under `P_agg`. A verifier cannot check that the announcers can
+  sign for `P_agg`, or that `agg_key_hash` is the hash of a key at all. Hiding `P_agg`
   is what removes that check.
 - **The output can move without them.** `funding_ecc` needs no SHRINCS key,
   so until ECC leaves are disabled, whoever can sign for `P_agg` can spend
@@ -679,7 +679,8 @@ way.
 
 ### What the announcement reveals about the channel
 
-Any spend of the funding output reveals `P_agg`. A spend through
+Any spend of the funding output reveals `P_agg`, from when it is broadcast,
+even if it never confirms. A spend through
 `funding_ecc` reveals it in the script, with the leaf hash of
 `funding_hybrid`. A spend through `funding_hybrid` reveals it in the witness,
 with `SHA256(P_agg)`, the two SHRINCS funding keys and `ecc_leaf_hash`
@@ -688,7 +689,7 @@ with `SHA256(P_agg)`, the two SHRINCS funding keys and `ecc_leaf_hash`
 The announcement reveals what a spend through `funding_hybrid` would, except
 `P_agg` and the spend's signatures, to everyone, from the day it is sent. It
 also ties the funding keys to two node ids, which a spend does not. It
-reveals no P-521 key, so an attacker who can compute a P-521 discrete
+reveals no P-521 funding key, so an attacker who can compute a P-521 discrete
 logarithm has no key to work on until a spend reveals `P_agg`, as for an
 unannounced channel. This rests on the preimage resistance of SHA-256 over a
 high-entropy key, in `agg_key_hash` and in the leaf hash, and is argued, not
@@ -1212,14 +1213,14 @@ first, and rate-limit as PR 1371 does.
 every spend through `funding_hybrid`. It does not show that the announcers
 can spend the output, or that nobody can spend it without them: `P_agg` must
 also sign, `funding_ecc` needs no SHRINCS key, and a verifier cannot check
-who holds `P_agg` or what `ecc_leaf_hash` hides. After ECC leaves are disabled
+who can sign for `P_agg` or what `ecc_leaf_hash` hides. After ECC leaves are disabled
 the announcing keys are needed for every spend only if the hidden sibling is
 an ECC-version leaf, which a verifier cannot see. See
 [What the proof shows, and what it does not](#what-the-proof-shows-and-what-it-does-not).
 
 **Exposure of funding keys.** An announcement publishes the two SHRINCS
 funding keys, `SHA256(P_agg)` and the hash of the ECC leaf, and, under A4, no
-P-521 key. `P_agg` stays behind those hashes until a spend, as for an
+P-521 funding key. `P_agg` stays behind those hashes until a spend, as for an
 unannounced channel. See [What the announcement reveals about the
 channel](#what-the-announcement-reveals-about-the-channel).
 

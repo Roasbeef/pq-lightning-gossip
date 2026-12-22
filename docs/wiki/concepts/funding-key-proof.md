@@ -33,8 +33,8 @@ node ids, the root, and only then signatures.
 Both announcing SHRINCS keys must approve every spend through
 `funding_hybrid`. That is all, and it is argued, not proven. The announcers
 cannot spend with those keys alone, since `P_agg` must also sign, and a
-verifier cannot check that they hold it. `funding_ecc` needs no SHRINCS key,
-so until ECC leaves are disabled whoever holds `P_agg` can move the output
+verifier cannot check that they can sign for it. `funding_ecc` needs no SHRINCS key,
+so until ECC leaves are disabled whoever can sign for `P_agg` can move the output
 without them. Nor can a verifier check that `ecc_leaf_hash` hides
 `<P_agg> OP_CHECKSIG`, or the same `P_agg`. Once ECC leaves are disabled,
 every spend needs both announcing keys only if the hidden sibling is an
@@ -55,7 +55,7 @@ illustrative choice), and 12,299 with stateless funding signatures.
 ## What it reveals
 
 The announcement reveals the two SHRINCS funding keys, the two hashes and the
-tie of the keys to two node ids. No P-521 key is published, so `P_agg` stays
+tie of the keys to two node ids. No P-521 funding key is published, so `P_agg` stays
 hidden until a spend, as an unannounced channel's does. This is argued, not
 proven, and rests on the preimage resistance of SHA-256 over a high-entropy
 key. It is best effort: either channel peer knows `P_agg` and can publish it.

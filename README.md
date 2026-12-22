@@ -73,7 +73,7 @@ anyone could announce an output under someone else's node ids
 
 What this shows is limited. The two announcing keys must approve every spend
 through `funding_hybrid`, but can't spend alone, and a verifier can't check
-who holds `P_agg`. Until ECC leaves are disabled, whoever holds `P_agg` can
+who can sign for `P_agg`. Until ECC leaves are disabled, whoever can sign for it can
 move the output through `funding_ecc` without them. After that, the
 announcing keys are needed for every spend only if the hidden leaf really is
 an ECC leaf, which a verifier can't see. This is argued, not proven.

@@ -28,9 +28,9 @@ below is argued in prose in the cited documents.
 ## What the funding proof does not show
 
 The announcing SHRINCS keys cannot spend alone, since `P_agg` must also sign
-in `funding_hybrid`, and a verifier cannot check that the announcers hold it.
+in `funding_hybrid`, and a verifier cannot check that the announcers can sign for it.
 `funding_ecc` needs no SHRINCS key, so until ECC leaves are disabled whoever
-holds `P_agg` can move the output without the announcers. A verifier also
+can sign for `P_agg` can move the output without the announcers. A verifier also
 cannot check that the hidden `ecc_leaf_hash` is `<P_agg> OP_CHECKSIG` or uses
 the same `P_agg`. Once ECC leaves are disabled, no spend is possible without
 both announcing keys only if the hidden sibling is an ECC-version leaf. That
