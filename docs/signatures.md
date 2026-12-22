@@ -95,9 +95,9 @@ SHRINCS funding keys sign. The node signatures stay, since without them
 anyone could create an output that names somebody else's node. The
 announcement reveals the SHRINCS funding keys and enough hashes to recompute
 the funding root ([ADR-004](adr/004-pqc-leaf-proof.md),
-[the spec](spec/pq-gossip.md#the-funding-key-proof)). That proof assumes a
-three-leaf funding tree that pq-lightning-channels has since replaced; see
-[the handoff](next.md).
+[ADR-005](adr/005-hybrid-leaf-proof.md),
+[the spec](spec/pq-gossip.md#the-funding-key-proof)). The SHRINCS keys must
+approve a spend through the hybrid leaf but cannot spend alone.
 
 *Batched `channel_update` signing, and stateless signing for the node
 key.* An earlier version of this note recommended stateful signing for the
@@ -247,8 +247,8 @@ same attacker by another route: the channel's ECC leaf is a P-521 MuSig2
 key, so whoever can forge P-521 signatures can spend the funding output
 through it until ECC leaves are disabled. That is the base layer's trade,
 not gossip's, and it means phase-one gossip is not the weakest link for
-funds. Under ADR-004 gossip does not publish that key: it stays behind a
-hash until the output is spent, as for an unannounced channel.
+funds. Under ADR-004 and ADR-005 gossip does not publish that key: it stays
+behind a hash until the output is spent, as for an unannounced channel.
 
 **Why that may be acceptable for a time.** The forgeries above are attacks
 on routing and on availability, not on balances. They need P-521 to be
@@ -320,8 +320,9 @@ this note had not read changed the following.
 ## Open questions
 
 The ownership proof is specified in the spec as the SHRINCS funding keys'
-signatures over the revealed PQC leaf (ADR-004), with one question left open
-there: which leaves of a SHRINCS funding key are reserved for announcements.
+signatures with the revealed hybrid leaf (ADR-004, amended by ADR-005). Two
+questions are left open there: which leaves of a SHRINCS funding key are
+reserved for announcements, and when a splice needs fresh P-521 funding keys.
 [docs/delegation.md](delegation.md) explores delegating the node key's
 signing to a short-lived gossip key. `channel_update` batching is specified
 as an optional extension. The questions still open from this note:

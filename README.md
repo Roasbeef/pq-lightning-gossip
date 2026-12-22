@@ -11,15 +11,6 @@ signing, verification or gossip logic. TLV types, message types and feature
 bits are placeholders, the base layer has no BIP text yet, and nothing about
 the design's security is proven.
 
-> **Known mismatch.** The funding-key proof below is written against a
-> three-leaf funding tree. pq-lightning-channels has since moved to two
-> leaves, and the only post-quantum one contains the P-521 aggregate key, so
-> the proof as written would publish the key it means to hide. The proposed
-> fix, hashing that key in the script, is
-> [pq-lightning-channels issue 83](https://github.com/Roasbeef/pq-lightning-channels/issues/83).
-> The spec, code and sizes here change once it's settled
-> ([handoff](docs/next.md)).
-
 ## Why
 
 Gossip version 2 signs with BIP 340 and proves that two nodes own a taproot
@@ -37,8 +28,8 @@ signed-range rule, and changes four things:
    both a P-521 and a SHRINCS key.
 2. **Signature agility.** Every signature carries a scheme byte: P-521
    (`0x01`), SHRINCS (`0x02`) or both (`0x03`).
-3. **Ownership proof.** An announcement reveals only the funding tree's
-   post-quantum leaf, and the SHRINCS funding keys sign it.
+3. **Ownership proof.** An announcement reveals the funding tree's hybrid
+   leaf, with the P-521 key in it hashed, and the SHRINCS funding keys sign.
 4. **KEM keys.** `node_announcement_2` carries separate KEM keys for the
    onion ([pq-sphinx](https://github.com/Roasbeef/pq-sphinx)) and the
    transport ([pq-bolt-noise](https://github.com/Roasbeef/pq-bolt-noise)).
@@ -48,7 +39,8 @@ node_id          = H_tag("lightning/node_id", identity_record)
 identity_record  = p521_key (67) | shrincs_key (48)
 signature_field  = scheme (1) | signature
 funding_key_i    = shrincs_key (48)
-pqc_leaf_path    = combined_leaf_hash (32) | ecc_leaf_hash (32)
+agg_key_hash     = SHA256(P_agg) (32)
+ecc_leaf_hash    = leaf hash of funding_ecc (32)
 ```
 
 ## Two phases, one set of messages
@@ -66,14 +58,28 @@ changes before it's final, node ids change with it.
 
 ## The funding-key proof
 
-An announcement carries each node's SHRINCS funding key and the hashes of the
-funding tree's other leaves. A verifier rebuilds the post-quantum leaf,
-hashes up to the root, compares it with the output on chain, and checks one
-signature per SHRINCS funding key. The goal is that no P-521 funding key
-appears, so that announcing a channel doesn't expose it to a quantum
-attacker. The two nodes sign too, or anyone could announce an output
-under someone else's node ids
-([ADR-004](docs/adr/004-pqc-leaf-proof.md), accepted).
+The funding tree has two leaves. `funding_ecc` needs a signature under
+`P_agg`, the aggregate P-521 key. `funding_hybrid` needs one under `P_agg`,
+which it holds only as a hash, and one under each SHRINCS funding key.
+
+An announcement carries each node's SHRINCS funding key, `SHA256(P_agg)` and
+the hash of `funding_ecc`. A verifier rebuilds `funding_hybrid`, computes the
+root, compares it with the output on chain, and checks one signature per
+SHRINCS funding key. No P-521 funding key appears, so announcing a channel
+doesn't give a quantum attacker a key to work on. The two nodes sign too, or
+anyone could announce an output under someone else's node ids
+([ADR-004](docs/adr/004-pqc-leaf-proof.md) and
+[ADR-005](docs/adr/005-hybrid-leaf-proof.md), accepted).
+
+What this shows is limited. The two announcing keys must approve every spend
+through `funding_hybrid`, but can't spend alone, and a verifier can't check
+who holds `P_agg`. Until ECC leaves are disabled, whoever holds `P_agg` can
+move the output through `funding_ecc` without them. After that, the
+announcing keys are needed for every spend only if the hidden leaf really is
+an ECC leaf, which a verifier can't see. This is argued, not proven.
+
+This depends on pq-lightning-channels hashing `P_agg` in `funding_hybrid`
+([issue 83](https://github.com/Roasbeef/pq-lightning-channels/issues/83)).
 
 ## What it costs
 
@@ -84,11 +90,11 @@ leaf at depth 2.
 
 | Message | PR 1371 | Phase one: P-521 | SHRINCS stateful | SHRINCS stateless | Hybrid, stateless |
 |---|---:|---:|---:|---:|---:|
-| `channel_announcement_2` | 259 | 1,871 | 3,187 | 23,589 | 23,855 |
+| `channel_announcement_2` | 259 | 1,873 | 3,189 | 23,591 | 23,857 |
 | `announcement_signatures_2` | 146 | 785 | 1,443 | 11,644 | 11,777 |
 | `channel_update_2` | 100 | 170 | 828 | 5,816 | 5,949 |
 | `node_announcement_2` | 148 | 2,752 | 3,410 | 8,398 | 8,531 |
-| One channel (announcement, two updates) | 459 | 2,211 | 4,843 | 35,221 | 35,753 |
+| One channel (announcement, two updates) | 459 | 2,213 | 4,845 | 35,223 | 35,755 |
 | 50,000 channels | 23 MB | 111 MB | 242 MB | 1,761 MB | 1,788 MB |
 
 The `node_announcement_2` row has an ML-KEM-768 onion key and an
@@ -120,13 +126,12 @@ to BIPs 340, 341 and 360 are from memory.
 
 ## Open questions
 
-- **The two-leaf funding tree** (above), and what the ownership proof then
-  shows: the SHRINCS keys must approve a post-quantum spend, but can't spend
-  alone.
+- **Fresh P-521 keys.** A splice through either leaf reveals `P_agg`. Must
+  the new output always use new P-521 funding keys?
 - **Stateful signing.** Epoch certificates, a hardware counter, or stateless
   with batching?
 - **Announcement leaves.** Which leaves of a SHRINCS funding key sign
-  announcements? Without reserved ones, a phase-one announcement is 12,297
+  announcements? Without reserved ones, a phase-one announcement is 12,299
   bytes.
 - **The cutover.** When do verifiers stop accepting P-521 alone, and on what
   signal?

@@ -334,3 +334,30 @@ signatures, where this repository assumes 67 and 133. In the open questions,
 Q9 is now the two-leaf amendment, and Q5, Q6, Q11 and Q20 move to a short
 settled list. No code, sizes or models change. `make check` passes;
 `make lean` was not rerun.
+
+## [2026-12-21] change | The funding proof reveals the hybrid leaf (ADR-005)
+
+The owner ruled, on part 1 of pq-lightning-channels issue 83, that the hybrid
+funding leaf commits to `SHA256(P_agg)`. ADR-005 records what follows here:
+`channel_announcement_2` reveals `funding_hybrid`. Type 20 is now
+`ecc_leaf_hash`, 32 bytes, in place of the 64-byte `pqc_leaf_path`, and the
+new type 22, a placeholder, is `agg_key_hash`, 32 bytes. The verifier sorts
+the two SHRINCS keys to rebuild the leaf. A4 now matches the channel type's
+two leaves, and A3 states that a PQC leaf can check both kinds of signature,
+which `funding_hybrid` needs. Spec, Go, Lean model and size tables changed
+together: every `channel_announcement_2` is 2 bytes larger (1,873 in phase
+one), and no other message changed.
+
+The spec said that a verifier learns the two signers can spend the whole
+output. That was false for the two-leaf tree and is removed. The spec,
+ADR-005, the README and the funding-key proof and security pages now say what
+the proof shows, that both announcing keys must approve every spend through
+the hybrid leaf, and what it does not. The out-of-date warnings are gone. Q9
+is settled, and Q22 is new: a splice through `funding_hybrid` now reveals
+`P_agg` too, which the fresh-key requirement does not cover.
+
+Read for this: pq-lightning-channels' document 3, sections 2, 3 and 9, at
+`5a93592`, and issue 83. Its FO3 did not have the hash yet, so this depends
+on that change landing. Removing the length check, or the requirement of
+either new record, from the Go decoder fails a test (run by hand). `make
+check` and `make lean` pass.

@@ -5,9 +5,9 @@ has adopted. Nothing here is implemented, and nothing about its security is
 proven. It follows [ADR-004](adr/004-pqc-leaf-proof.md), which moves the
 funding proof to the SHRINCS funding keys, and asks the next question: can
 the identity key's signing be made stateful and small, without the node
-keeping a counter for its whole life? Where it says that gossip hides the
-P-521 funding keys, it assumes ADR-004's three-leaf tree, which
-pq-lightning-channels has since replaced (see [the handoff](next.md)).
+keeping a counter for its whole life? What ADR-004 reveals has since been
+amended by [ADR-005](adr/005-hybrid-leaf-proof.md); gossip still publishes no
+P-521 funding key.
 
 SHRINCS figures are copied from [docs/signatures.md](signatures.md), which
 copies them from the SHRINCS specification at the commit it cites.

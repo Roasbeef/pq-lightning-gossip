@@ -35,19 +35,18 @@ pq-lightning-channels, and this repository is gossip and invoice
 authentication. The onion and the transport use KEMs, and gossip publishes
 their static public keys, so gossip is how a sender finds the key to
 encapsulate to. The channel type defines the funding tree whose
-root a channel announcement must reproduce. The spec still assumes its
-earlier three-leaf form (see [the handoff](../next.md)).
+root a channel announcement must reproduce.
 
 ## Where it stands
 
 The work is in two [phases](concepts/phases-and-cutover.md). Phase one signs
 node signatures with P-521 only; an announcement's funding signatures are
-SHRINCS from the start (ADR-004). Phase two adds SHRINCS, through a hybrid
+SHRINCS from the start (ADR-004, ADR-005). Phase two adds SHRINCS, through a hybrid
 scheme, without changing any message. The analysis in `docs/signatures.md`
 concludes that SHRINCS is enough for gossip and invoices with no second
-post-quantum scheme, and says what phase one gives up. Four [decision
+post-quantum scheme, and says what phase one gives up. Five [decision
 records](../adr/README.md) exist: ADR-001 is superseded, ADR-002 and ADR-003
-are proposed, and ADR-004 is accepted. The handoff,
+are proposed, and ADR-004 and ADR-005 are accepted. The handoff,
 [docs/next.md](../next.md), lists what to do next.
 
 A [Lean 4 model](../formal/lean/README.md), built by `make lean`, machine
