@@ -131,3 +131,8 @@ and a verifier cannot check that the announcers hold `P_agg`. The spec, code
 and sizes in this repository still follow the three-leaf form until the
 amendment in `docs/next.md` step 1 is made.
 
+## Addendum, 2026-12-21: amended by ADR-005
+
+[ADR-005](005-hybrid-leaf-proof.md) makes that amendment. The decision above
+stands; what the announcement reveals, and what the proof shows, are now as
+ADR-005 says.
