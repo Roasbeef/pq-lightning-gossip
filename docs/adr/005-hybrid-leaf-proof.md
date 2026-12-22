@@ -72,6 +72,11 @@ removes.
 high-entropy key, and is argued, not proven. Any spend reveals `P_agg`:
 through `funding_ecc` in the script, through `funding_hybrid` in the witness.
 
+**The hiding is best effort.** Both channel peers know `P_agg`, and either can
+publish it. The announcement keeps the key from an attacker who has only
+gossip and the chain. Only disabling ECC leaves removes the risk of a known
+`P_agg`.
+
 **Every splice needs fresh P-521 funding keys.** ADR-004 asked for them after
 a spend through the ECC leaf. A splice spends the old output through one leaf
 or the other, and both reveal `P_agg`, so the requirement on
@@ -94,6 +99,13 @@ decided against.
 
 **A leaf of the two SHRINCS keys alone.** It would restore ADR-004's
 argument, but the owner removed it from the channel type on 2026-12-11.
+
+**Giving both leaves only as leaf hashes.** The scripts would not have to
+change, and `P_agg` would stay hidden. But a verifier would see two opaque
+hashes and could not tell that the announcing SHRINCS keys are in the output.
+Anyone could copy the hashes from an announcement and sign with keys of their
+own. The sibling can be a bare leaf hash, and is; the leaf that holds the
+SHRINCS keys has to be rebuilt.
 
 **One 64-byte record for both hashes.** It saves 2 bytes, but joins two
 unrelated values in one field.

@@ -694,6 +694,11 @@ unannounced channel. This rests on the preimage resistance of SHA-256 over a
 high-entropy key, in `agg_key_hash` and in the leaf hash, and is argued, not
 proven.
 
+The hiding is best effort. Both channel peers know `P_agg`, and either can
+publish it at any time, whatever the announcement holds. So it keeps the key
+from an attacker who has only gossip and the chain, and not from one that a
+peer helps. Only disabling ECC leaves removes the risk of a known `P_agg`.
+
 It also holds only if no earlier spend has revealed `P_agg`. A splice spends
 the old funding output, through one leaf or the other, so it always publishes
 the old `P_agg`. If the new output kept the same P-521 funding keys, its

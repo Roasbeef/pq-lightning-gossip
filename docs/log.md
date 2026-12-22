@@ -355,7 +355,10 @@ the proof shows, that both announcing keys must approve every spend through
 the hybrid leaf, and what it does not. The out-of-date warnings are gone. Q9
 is settled. The requirement of fresh P-521 funding keys now covers every
 splice, since a splice spends the old output through one leaf or the other and
-both reveal `P_agg`; it named only the ECC leaf. The spec's link definitions,
+both reveal `P_agg`; it named only the ECC leaf. The spec
+and ADR-005 now say that the hiding is best effort, since either channel peer
+can publish `P_agg`, and ADR-005 records why the hybrid leaf cannot be given
+as a bare leaf hash. The spec's link definitions,
 which had been run together on shared lines, are one per line again.
 
 Read for this: pq-lightning-channels' document 3, sections 2, 3 and 9, at
