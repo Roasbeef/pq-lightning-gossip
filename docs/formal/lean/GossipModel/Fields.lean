@@ -194,9 +194,11 @@ theorem kemKeyP_len (a : KemKey) : 1 ≤ (kemKeyP.enc a).length := by
   omega
 
 /-- The receiver's checks on `kem_keys` that need no suite table: entries
-in strictly ascending order of suite then usage, and no usage bit set in
-two entries of one suite. -/
+in strictly ascending order of suite then usage, no usage bit set in two
+entries of one suite, and no entry that is both the onion key and the
+transport key (bits 0 and 1), since those are separate key pairs. -/
 def kemOk (ks : List KemKey) : Bool :=
+  ks.all (fun a => a.2.1.val &&& 3 != 3) &&
   decide (ks.Pairwise (fun a b =>
     (a.1.val < b.1.val ∨ (a.1.val = b.1.val ∧ a.2.1.val < b.2.1.val)) ∧
     (a.1.val = b.1.val → a.2.1.val &&& b.2.1.val = 0)))

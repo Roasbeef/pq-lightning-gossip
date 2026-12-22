@@ -176,7 +176,7 @@ is a separate research track; nothing depends on it.
 | Message types or a feature bit | Deployment | Issue 16 |
 | Where a routing node keeps its SHRINCS counter | Stateful node signing; delegation would remove most of it | Issue 13 |
 | Identity record rotation | Recovery from a leaked node key | Issue 12 |
-| One KEM key or two, and suite identifiers | `kem_keys` lengths | Issue 11 |
+| Suite identifiers for onion and transport suites (separate keys settled 2026-12-21) | `kem_keys` lengths | Issue 11 |
 | Signing time on real hardware | Whether stateless signing is practical | Issue 14 |
 
 Issues 1 (MuSig2 on P-521), 2 (no leaf for an announcement) and 3 (P-521

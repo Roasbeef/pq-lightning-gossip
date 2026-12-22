@@ -1,7 +1,7 @@
 ---
 title: KEM keys in gossip
 type: concept
-updated: 2026-12-09
+updated: 2026-12-21
 sources: [docs/spec/pq-gossip.md, docs/signatures.md, docs/next.md]
 ---
 
@@ -10,10 +10,14 @@ sources: [docs/spec/pq-gossip.md, docs/signatures.md, docs/next.md]
 `node_announcement_2` carries a `kem_keys` TLV: a list of entries, each a
 `u16` suite, a usage byte and a public key of the suite's length. Usage bit 0
 marks the node's onion key (pq-sphinx) and bit 1 its transport static key
-(pq-bolt-noise). One entry may set both bits, or two entries may split them.
-Entries are in strictly ascending order of suite then usage, a key pair is not
+(pq-bolt-noise). The two are separate key pairs (the owner's ruling of
+2026-12-21, pq-bolt-noise ADR-004), so a node sends at least two entries and
+a receiver rejects any entry that sets both bits; the Lean model's `kemOk`
+checks this. Entries are in strictly ascending order of suite then usage, a key pair is not
 reused across suites, and a receiver ignores entries for suites it does not
-know. No suite identifier is assigned yet, and pq-sphinx has to assign them.
+know. No suite identifier is assigned yet. The numbering has to cover the
+transport's suites too, since its mandatory `ML-KEM-768+P521packed` is in
+the Noise draft's format and is not a pq-sphinx suite.
 
 A node learns a peer's keys from gossip, in the P-521 phase as well, and
 today's `node_announcement` can carry the keys in a TLV (the owner's ruling of

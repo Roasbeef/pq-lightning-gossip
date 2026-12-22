@@ -35,8 +35,9 @@ and `make check` does not repeat it.
 
 Its inputs are of three kinds, and each constant in `cmd/gossipsize/sizes.go`
 says which. Constants copied from sources: the SHRINCS sizes at commit
-`f6ec72b`, the ML-KEM-768 and DHKEM-P521+ML-KEM-768 public key sizes from
-pq-sphinx's `make sizes` run on 2026-12-07, and BOLT 1's 65,535-byte message
+`f6ec72b`, the ML-KEM-768 public key size from pq-sphinx's `make sizes` run
+on 2026-12-07, the ML-KEM-768+P521packed public key size (1,250 bytes) from
+the suite table of pq-bolt-noise's spec, and BOLT 1's 65,535-byte message
 limit. Assumptions no source fixes: the 67-byte P-521 key and the 133-byte
 P-521 signature (A5, see
 [base-layer assumptions](../concepts/base-layer-assumptions.md)). No MuSig2

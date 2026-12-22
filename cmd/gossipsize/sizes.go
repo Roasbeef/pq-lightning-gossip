@@ -36,9 +36,10 @@ const (
 	// `make sizes` in pq-sphinx (cmd/onionsize) on 2026-12-07.
 	mlkem768PK = 1184
 
-	// p521MLKEM768PK is the length of a DHKEM-P521+ML-KEM-768 public key,
-	// from the same output.
-	p521MLKEM768PK = 1251
+	// mlkem768P521PackedPK is the length of an ML-KEM-768+P521packed
+	// public key, the transport's mandatory suite: 1,184 + 66, from the
+	// suite table of pq-bolt-noise's spec.
+	mlkem768P521PackedPK = 1250
 
 	// maxMessage is the largest message of BOLT 1, including the 2-byte
 	// type.
@@ -573,9 +574,9 @@ func report() (string, error) {
 	}
 
 	kemCases := []kemCase{
-		{"one ML-KEM-768 key", []int{mlkem768PK}},
 		{"two ML-KEM-768 keys", []int{mlkem768PK, mlkem768PK}},
-		{"one DHKEM-P521+ML-KEM-768 key", []int{p521MLKEM768PK}},
+		{"ML-KEM-768 onion key, ML-KEM-768+P521packed transport key",
+			[]int{mlkem768PK, mlkem768P521PackedPK}},
 	}
 
 	var (

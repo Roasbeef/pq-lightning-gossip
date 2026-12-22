@@ -102,7 +102,7 @@ assumption. Message sizes include the 2-byte type.
 | `channel_announcement_2` | 259 | 1,871 | 3,187 | 23,589 | 23,855 |
 | `announcement_signatures_2` | 146 | 785 | 1,443 | 11,644 | 11,777 |
 | `channel_update_2` | 100 | 170 | 828 | 5,816 | 5,949 |
-| `node_announcement_2`, one ML-KEM-768 key | 148 | 1,497 | 2,155 | 7,143 | 7,276 |
+| `node_announcement_2`, ML-KEM-768 onion key, ML-KEM-768+P521packed transport key | 148 | 2,752 | 3,410 | 8,398 | 8,531 |
 
 The largest message in the tool's tables is 23,855 bytes against the
 65,535 byte message limit, so nothing blocks SHRINCS on size. Per channel,

@@ -142,9 +142,12 @@ Tracked in [#3](https://github.com/Roasbeef/pq-lightning-gossip/issues/3).
 
 ## Keys and identity
 
-**Q12. One KEM key or two, and the suite identifiers.** The encoding carries
-either; no suite identifier is assigned. pq-sphinx must assign them. Blocks: only
-which `kem_keys` a node must send. Discussed in the spec and
+**Q12. The suite identifiers.** No suite identifier is assigned. They have
+to name the transport's suites as well as pq-sphinx's, since the transport's
+mandatory `ML-KEM-768+P521packed` is not a pq-sphinx suite. Settled on
+2026-12-21: the onion key and the transport key are separate key pairs, and
+a receiver rejects an entry that claims both uses. Blocks: only which
+`kem_keys` a node must send. Discussed in the spec and
 [KEM keys](concepts/kem-keys.md).
 Tracked in [#11](https://github.com/Roasbeef/pq-lightning-gossip/issues/11).
 

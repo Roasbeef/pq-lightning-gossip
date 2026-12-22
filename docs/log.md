@@ -306,3 +306,15 @@ together with the reserved announcement leaves and the fresh-key rule.
 Issues 1, 2 and 3 here were closed with a pointer to ADR-004. The spec, Go,
 Lean and size tables are unchanged and still follow the three-leaf form.
 
+## [2026-12-21] change | Separate onion and transport keys
+
+The owner ruled that a node's onion key and transport key are separate key
+pairs (pq-bolt-noise ADR-004), and that a receiver rejects a `kem_keys`
+entry that sets both usage bits. The spec's KEM keys section, the Lean
+model's `kemOk` (two new rejecting guards, which fail with the check
+removed), the KEM keys and open questions pages and Q12 now say so. The size
+tool drops the two one-key rows and adds a row with an ML-KEM-768 onion key
+and an ML-KEM-768+P521packed transport key (1,250 bytes, from
+pq-bolt-noise's suite table): 2,752 bytes in phase one. `make check` and
+`make lean` pass. Suite identifiers stay open (#11).
+

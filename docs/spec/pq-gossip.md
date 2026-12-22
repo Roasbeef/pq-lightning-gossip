@@ -440,8 +440,9 @@ verifier applies is a function of one byte.
 
 A node advertises the static KEM public keys that other nodes use to reach
 it: one for the onion ([pq-sphinx][pq-sphinx]) and one for the transport
-handshake (pq-bolt-noise). Whether one key serves both is an open decision
-of the owner's. The encoding below carries either.
+handshake (pq-bolt-noise). These are always two separate key pairs (the
+owner's ruling of 2026-12-21, pq-bolt-noise ADR-004), so a node announces at
+least two keys.
 
 A node learns a peer's keys from gossip. The existing gossip network
 bootstraps the new one, in the P-521 phase as well, and today's
@@ -462,10 +463,12 @@ is reached by URI, which has no announcement to read; see
 | 0 | The key is the node's onion key for `suite`. |
 | 1 | The key is the node's transport static key for `suite`. |
 
-A node that uses one key for both sets both bits on one entry. A node that
-uses two sets bit 0 on one entry and bit 1 on another. A node that supports
-several suites lists entries for each. `suite` names a pq-sphinx suite,
-which fixes the KEM and so the public key's length. No suite identifier is
+A node sets bit 0 on one entry and bit 1 on another; no entry sets both,
+since the onion key and the transport key are separate key pairs. A node
+that supports several suites lists entries for each. `suite` names a KEM
+suite, which fixes the public key's length. Suite identifiers have to cover
+the transport's suites as well as pq-sphinx's: the transport's mandatory
+`ML-KEM-768+P521packed` is not a pq-sphinx suite. No suite identifier is
 assigned yet ([pq-onion-routing.md][pq-sphinx-spec], "Suites").
 
 The `kem_keys` TLV of `node_announcement_2` (see
@@ -473,8 +476,8 @@ The `kem_keys` TLV of `node_announcement_2` (see
 
 The sender:
 
-- MUST include, for at least one suite, an entry with bit 0 set and an
-  entry with bit 1 set. They MAY be the same entry.
+- MUST include an entry with bit 0 set and an entry with bit 1 set.
+- MUST NOT set both bit 0 and bit 1 on one entry.
 - MUST list entries in strictly ascending order of `suite`, then `usage`.
 - MUST NOT set the same usage bit in two entries of the same suite.
 - MUST NOT set bits other than 0 and 1.
@@ -484,8 +487,8 @@ The sender:
 The receiver:
 
 - MUST ignore the message if `kem_keys` cannot be parsed, if entries are
-  not in strictly ascending order, or if two entries of one suite share a
-  usage bit.
+  not in strictly ascending order, if two entries of one suite share a
+  usage bit, or if one entry sets both bit 0 and bit 1.
 - MUST ignore an entry whose `suite` it does not know, and MUST ignore
   usage bits it does not know.
 - for a known suite, MUST ignore the message if `len` is not that suite's
@@ -1028,9 +1031,8 @@ Message sizes in bytes, including the 2-byte type. The PR 1371 column is the sam
 | `channel_announcement_2` | 259 | 1,871 | 3,187 | 23,589 | 3,453 | 23,855 |
 | `announcement_signatures_2` | 146 | 785 | 1,443 | 11,644 | 1,576 | 11,777 |
 | `channel_update_2` | 100 | 170 | 828 | 5,816 | 961 | 5,949 |
-| `node_announcement_2`, one ML-KEM-768 key | 148 | 1,497 | 2,155 | 7,143 | 2,288 | 7,276 |
 | `node_announcement_2`, two ML-KEM-768 keys | 148 | 2,686 | 3,344 | 8,332 | 3,477 | 8,465 |
-| `node_announcement_2`, one DHKEM-P521+ML-KEM-768 key | 148 | 1,564 | 2,222 | 7,210 | 2,355 | 7,343 |
+| `node_announcement_2`, ML-KEM-768 onion key, ML-KEM-768+P521packed transport key | 148 | 2,752 | 3,410 | 8,398 | 3,543 | 8,531 |
 
 The largest message above is 23,855 bytes, against a limit of 65,535.
 
@@ -1083,8 +1085,9 @@ Stateful budget of a depth-16 node key (65,536 signatures) if each channel's upd
 | 1,000 | 65 | 65,536 |
 <!-- sizes:end -->
 
-A `node_announcement_2` grows over PR 1371 mostly by the KEM key, 1,184
-bytes for ML-KEM-768. A `channel_announcement_2` grows by the two identity
+A `node_announcement_2` grows over PR 1371 mostly by its two KEM keys,
+2,434 bytes for an ML-KEM-768 onion key and an ML-KEM-768+P521packed
+transport key. A `channel_announcement_2` grows by the two identity
 records, the two SHRINCS funding keys and the path, and by its signatures:
 two node signatures, and two SHRINCS funding signatures in every phase. The
 funding signatures are most of the phase-one growth: 1,304 bytes of funding
@@ -1177,7 +1180,7 @@ No P-521 funding key signs gossip.
 | The P-521 signature algorithm (Schnorr or ECDSA), its encoding (132 or 133 bytes), and its nonce derivation for a 521-bit order. The Delving thread raises the nonce question and has no answer. | Test vectors for phase one, and every size by one byte per P-521 signature. |
 | The base layer's leaf and branch hashing, leaf version values and witness version (A1 to A3), and the channel type's PQC script and tree shape, `PqcLeaf` (A4). | The leaves' exact bytes, test vectors, and the verifier's root check. |
 | Whether SHRINCS changes before it is final. | Phase two, and, because the key is committed from phase one, the identity record itself. |
-| One KEM key or two, and the suite identifiers. | Only which `kem_keys` a node must send; the encoding carries both. |
+| The suite identifiers, for the onion's and the transport's suites. | Which `kem_keys` a node must send. |
 | When, and by what signal, the P-521 cutover happens. | The end state of phase two: until it happens, a verifier that has not yet seen a node's SHRINCS signature can be fed forged P-521 messages for it. |
 | Which leaves of a SHRINCS funding key sign announcements. [Who signs](#who-signs) requires leaves the channel type reserves for announcements, apart from the commitment leaves, and the stateless path when they are used up. pq-lightning-channels owns the key's layout and has not reserved any; its closing-leaf layout, which it has not adopted, puts a chain of leaves near the root that announcement leaves could share. Until then an announcement signs with the stateless path (sizes in the options table of [Sizes](#sizes)). | Stateful funding signatures, and so small announcements. |
 | Whether ADR-004 is accepted. If it is rejected the spec returns to ADR-003's proof, which publishes both P-521 funding keys, and so the ECC leaf's key, from the day of announcement. | Everything in [The funding-key proof](#the-funding-key-proof). |

@@ -120,11 +120,15 @@ def idRecs : List Rec := [(0, zeros 67), (2, zeros 48)]
     (fun r => r.val) = some [(0, zeros 67), (1, [9]), (2, zeros 48)]
 
 -- `kem_keys`: entries out of order, or sharing a usage bit within a suite;
--- a partial entry at the end.
+-- one entry that is both the onion and the transport key; a partial entry
+-- at the end.
 def kemBytes (ks : List KemKey) : Bytes := (ks.map kemKeyP.enc).flatten
 #guard okNA (setRec 6 (kemBytes [kemEntry 1 1 1184, kemEntry 1 2 1184]) na)
 #guard !okNA (setRec 6 (kemBytes [kemEntry 1 2 1184, kemEntry 1 1 1184]) na)
 #guard !okNA (setRec 6 (kemBytes [kemEntry 1 1 1184, kemEntry 1 3 1184]) na)
+#guard !okNA (setRec 6 (kemBytes [kemEntry 1 3 1184]) na)
+#guard !okNA (setRec 6 (kemBytes [kemEntry 1 1 1184, kemEntry 2 3 1250]) na)
+#guard okNA (setRec 6 (kemBytes [kemEntry 1 1 1184, kemEntry 2 2 1250]) na)
 #guard !okNA (setRec 6 (kemBytes [kemEntry 1 1 1184] ++ [0, 2]) na)
 
 -- `node_announcement_2`: an alias over 32 bytes; an IPv4 list that is not
@@ -143,7 +147,7 @@ def kemBytes (ks : List KemKey) : Bytes := (ks.map kemKeyP.enc).flatten
 -- BOLT 1's limit: a node announcement whose features make it longer than
 -- 65,535 bytes has an encoding, and the decoder refuses it.
 def bigNA : NodeAnnouncement2 :=
-  { nodeAnnouncement (sigOf .p521) kemOneMlkem with features := zeros 65000 }
+  { nodeAnnouncement (sigOf .p521) kemTwoMlkem with features := zeros 65000 }
 #guard (NodeAnnouncement2.codec.encode bigNA).length > maxMessage
 #guard (NodeAnnouncement2.codec.decode (NodeAnnouncement2.codec.encode bigNA)).isNone
 

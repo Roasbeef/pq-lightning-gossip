@@ -133,13 +133,13 @@ def kemEntry (suite usage len : Nat) (hs : suite < 256 ^ 2 := by decide)
 
 /-- The three KEM cases of the size tool. Suite numbers are placeholders,
 since none is assigned; they do not change a length. One key serves both
-uses (usage bits 0 and 1); two keys of one suite take one bit each. -/
-def kemOneMlkem : { ks : List KemKey // kemOk ks = true } :=
-  ⟨[kemEntry 1 3 1184], by decide⟩
+uses: a separate onion key (usage bit 0) and transport key (bit 1). The
+second case is an ML-KEM-768 onion key with the transport's mandatory
+ML-KEM-768+P521packed key, of 1,250 bytes. -/
 def kemTwoMlkem : { ks : List KemKey // kemOk ks = true } :=
   ⟨[kemEntry 1 1 1184, kemEntry 1 2 1184], by decide⟩
-def kemOneHybrid : { ks : List KemKey // kemOk ks = true } :=
-  ⟨[kemEntry 2 3 1251], by decide⟩
+def kemMixed : { ks : List KemKey // kemOk ks = true } :=
+  ⟨[kemEntry 1 1 1184, kemEntry 2 2 1250], by decide⟩
 
 def nodeAnnouncement (sig : SigField) (kem : { ks : List KemKey // kemOk ks = true }) :
     NodeAnnouncement2 where
@@ -201,19 +201,18 @@ def messageTable : List (List Nat) :=
   [ pr1371Announcement :: modes.map caLen,
     pr1371Signatures :: modes.map asLen,
     pr1371Update :: modes.map cuLen,
-    pr1371Node :: modes.map (naLen kemOneMlkem),
     pr1371Node :: modes.map (naLen kemTwoMlkem),
-    pr1371Node :: modes.map (naLen kemOneHybrid) ]
+    pr1371Node :: modes.map (naLen kemMixed) ]
 #guard messageTable =
   [[259, 1871, 3187, 23589, 3453, 23855], [146, 785, 1443, 11644, 1576, 11777],
-   [100, 170, 828, 5816, 961, 5949], [148, 1497, 2155, 7143, 2288, 7276],
-   [148, 2686, 3344, 8332, 3477, 8465], [148, 1564, 2222, 7210, 2355, 7343]]
+   [100, 170, 828, 5816, 961, 5949],
+   [148, 2686, 3344, 8332, 3477, 8465], [148, 2752, 3410, 8398, 3543, 8531]]
 
 /-- The largest message of the table, as the size tool computes it: over the
 announcement and node announcement rows. -/
 def largest : Nat :=
-  ((modes.map caLen) ++ (modes.map (naLen kemOneMlkem)) ++ (modes.map (naLen kemTwoMlkem)) ++
-    (modes.map (naLen kemOneHybrid))).foldl max 0
+  ((modes.map caLen) ++ (modes.map (naLen kemTwoMlkem)) ++
+    (modes.map (naLen kemMixed))).foldl max 0
 #guard largest = 23855
 #guard largest ≤ maxMessage
 
@@ -222,9 +221,8 @@ def largest : Nat :=
   decodes ChannelAnnouncement2.codec (channelAnnouncement (sigOf m) (fundingOf m)) &&
   decodes AnnouncementSignatures2.codec (announcementSignatures (sigOf m) (fundingOf m)) &&
   decodes ChannelUpdate2.codec (channelUpdate (.sig (sigOf m))) &&
-  decodes NodeAnnouncement2.codec (nodeAnnouncement (sigOf m) kemOneMlkem) &&
   decodes NodeAnnouncement2.codec (nodeAnnouncement (sigOf m) kemTwoMlkem) &&
-  decodes NodeAnnouncement2.codec (nodeAnnouncement (sigOf m) kemOneHybrid) &&
+  decodes NodeAnnouncement2.codec (nodeAnnouncement (sigOf m) kemMixed) &&
   decodes ChannelUpdateBatch.codec (updateBatch (sigOf m)))
 
 /-- The funding-proof options: the node signature mode and the length of
