@@ -1,7 +1,7 @@
 ---
 title: The size tool
 type: implementation
-updated: 2026-12-17
+updated: 2026-12-21
 sources: [cmd/gossipsize/main.go, cmd/gossipsize/sizes.go, Makefile, go.mod, docs/spec/pq-gossip.md]
 ---
 
@@ -25,14 +25,6 @@ The lnd version is the one in `go.mod`:
 in one Go module, so a change to a message's fields changes the sizes with no
 second model to keep in step.
 
-The tool replaced an earlier Python script, `scripts/sizes.py`, on 2026-12-09.
-Before the Makefile was switched, the output of the two was compared with
-`diff` on the same tree and was byte-identical, so no number in the spec
-changed. That includes the PR 1371 column, which means the script's model of
-PR 1371's messages agreed with lnd's implementation for the message contents
-the tables use. The comparison was made once, by the planner of that change,
-and `make check` does not repeat it.
-
 Its inputs are of three kinds, and each constant in `cmd/gossipsize/sizes.go`
 says which. Constants copied from sources: the SHRINCS sizes at commit
 `f6ec72b`, the ML-KEM-768 public key size from pq-sphinx's `make sizes` run
@@ -47,8 +39,7 @@ sets `cltv_expiry_delta`, `htlc_maximum_msat` and `fee_proportional_millionths`,
 and a node announcement with 6 bytes of features, a color, a 16-byte alias
 and one IPv4 address. In the stateful columns the funding signatures are
 sized as stateful from a leaf at depth 2 (`announcementLeafDepth`), an
-illustrative choice: a leaf near the root reserved for announcements, as in
-the closing-leaf layout pq-lightning-channels proposes but has not adopted.
+illustrative choice: a leaf near the root reserved for announcements.
 The stateless columns use stateless funding signatures. The funding-proof
 table also compares a leaf at depth 16 (`fundingKeyDepth`) and stateless
 funding signatures.

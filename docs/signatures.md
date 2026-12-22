@@ -8,17 +8,15 @@ from it is [spec/pq-gossip.md](spec/pq-gossip.md).
 The question: once channels use
 [SHRINCS](https://github.com/SHRINCS/shrincs-bip/blob/f6ec72bce4835a4b881a759c464c34c1aeb6d7a8/SHRINCS.md)
 on chain, do the gossip layer and invoices need a different signature
-scheme, or can they use SHRINCS, and in particular its stateless
-(SLH-DSA) component?
+scheme, or can they use SHRINCS, and in particular its stateless (SLH-DSA)
+component?
 
 The short answer: gossip can use SHRINCS as it is, with no second scheme.
 Invoices can too, with one exception: a BOLT 11 invoice signed on the
 stateless path does not fit in a QR code.
 
 All SHRINCS figures below are copied from the specification at the commit
-linked above, which has now been read in full, including the signing and
-verification algorithms, the section on managing state, and the separate
-state management guide (`docs/state.md` at the same commit). Figures marked
+linked above. Figures marked
 "arithmetic" are computed here from the spec's figures and were not
 produced by code. Figures marked "computed" come from
 `cmd/gossipsize`.
@@ -93,26 +91,13 @@ sizes, with keys, records and framing, are in the spec's
 Two design choices are worth making on purpose.
 
 *Four signatures per announcement, as today.* The two node keys and the two
-funding keys sign the announcement. With a script tree as the funding
-output, the announcement reveals the three leaves as the two nodes' funding
-keys, a verifier recomputes the root and compares it with the output on
-chain, and the funding keys sign, as BOLTs PR 1371 does with
-`merkle_root_hash`. The node signatures stay, since without them anyone
-could create an output that names somebody else's node. An earlier version
-of this note and of the spec proposed an unspendable identity leaf that would
-have replaced the two funding signatures; the owner ruled it out on
-2026-12-07 ([ADR-003](adr/003-no-identity-leaf.md)). In the P-521 phase the
-two funding signatures can be one MuSig2 aggregate, if MuSig2 on P-521 is
-ever specified. This is specified in
-[the spec](spec/pq-gossip.md#the-funding-key-proof).
-
-Addendum, 2026-12-17: [ADR-004](adr/004-pqc-leaf-proof.md), accepted on 2026-12-18,
-changes this. The announcement reveals only the PQC leaf, as the two SHRINCS
-funding keys and the hashes of the other two leaves, and only the SHRINCS
-funding keys sign, in every phase, from leaves reserved for announcements.
-No P-521 funding key is published and no MuSig2 aggregate is used for
-gossip. Still four signatures: two node signatures and two SHRINCS funding
-signatures.
+SHRINCS funding keys sign. The node signatures stay, since without them
+anyone could create an output that names somebody else's node. The
+announcement reveals the SHRINCS funding keys and enough hashes to recompute
+the funding root ([ADR-004](adr/004-pqc-leaf-proof.md),
+[the spec](spec/pq-gossip.md#the-funding-key-proof)). That proof assumes a
+three-leaf funding tree that pq-lightning-channels has since replaced; see
+[the handoff](next.md).
 
 *Batched `channel_update` signing, and stateless signing for the node
 key.* An earlier version of this note recommended stateful signing for the
@@ -164,13 +149,14 @@ alongside SHRINCS, first alone and then in a hybrid, for the reasons in
 
 ## Should it be SHRINCS, or bare SLH-DSA?
 
-The stateless component is SLH-DSA with a non-standard parameter set, so
-one could define gossip keys as that component alone: a 32-byte key and a
+The stateless component is SLH-DSA with a non-standard parameter set, so one
+could define gossip keys as that component alone: a 32-byte key and a
 5,776-byte signature. This is not recommended. It gives up the stateful
-path, which is where the roughly sevenfold size saving (5,777 against 789 or 854 bytes) comes from, in
-exchange for 16 bytes of public key. A node that wants nothing to do with
-state can generate a SHRINCS key with a stateful tree of depth 0, which the
-specification defines as a key that signs only on the stateless path.
+path, which is where the roughly sevenfold size saving (5,777 against 789 or
+854 bytes) comes from, in exchange for 16 bytes of public key. A node that
+wants nothing to do with state can generate a SHRINCS key with a stateful
+tree of depth 0, which the specification defines as a key that signs only on
+the stateless path.
 
 A standardized parameter set (SLH-DSA-SHA2-128s, 7,856 bytes) is not
 recommended either. It is 36 percent larger than the SHRINCS stateless
@@ -205,7 +191,8 @@ signed there, where nothing has to fit in a QR code and a 5,777-byte
 stateless signature is acceptable. BOLT 12 signs a Merkle root of the TLV
 fields with BIP 340; SHRINCS signs the same root instead. The open problem
 for offers is not the signature but blinded paths, which need KEM material
-per hop. That is item 5 of the pq-sphinx handoff.
+per hop: pq-sphinx has chosen a construction (its ADR-005) but has not
+specified it.
 
 Conclusion: no second scheme for invoices. BOLT 12 is the path that works
 on either SHRINCS component. BOLT 11 works with stateful signing only, and
@@ -274,19 +261,19 @@ on a SHRINCS signing implementation and on keeping SHRINCS state correctly
 on the machines that run Lightning nodes, which the SHRINCS state guide
 says need hardware most routing nodes lack.
 
-**How phase two begins without a flag day.** A phase-two node signs with
-the hybrid scheme, P-521 followed by SHRINCS. A phase-one verifier checks
-the P-521 half, which it can find because the hybrid's layout is fixed in
-phase one; a phase-two verifier checks both. Once a phase-two verifier has
+**How phase two begins without a flag day.** A phase-two node signs with the
+hybrid scheme, P-521 followed by SHRINCS. A phase-one verifier checks the
+P-521 half, which it can find because the hybrid's layout is fixed in phase
+one; a phase-two verifier checks both. Once a phase-two verifier has
 accepted a SHRINCS-bearing message from a node, it refuses that node's
 P-521-only updates and node announcements, so an attacker cannot fall back
 to P-521 for a node that has moved on. (Channel announcements signed in
 phase one stay valid until the cutover, so that phase-one channels survive
-the upgrade; forging one costs the attacker an output on chain.) A verifier that has not yet seen such a message from a
-node remains exposed until it does, and a node that never moves remains
-exposed for good. Closing both is the P-521 cutover, a later rule whose
-timing is an open question. [ADR-002](adr/002-two-phase-signatures.md)
-records the decision.
+the upgrade; forging one costs the attacker an output on chain.) A verifier
+that has not yet seen such a message from a node remains exposed until it
+does, and a node that never moves remains exposed for good. Closing both is
+the P-521 cutover, a later rule whose timing is an open question.
+[ADR-002](adr/002-two-phase-signatures.md) records the decision.
 
 ## Rules that follow
 
@@ -336,8 +323,8 @@ The ownership proof is specified in the spec as the SHRINCS funding keys'
 signatures over the revealed PQC leaf (ADR-004), with one question left open
 there: which leaves of a SHRINCS funding key are reserved for announcements.
 [docs/delegation.md](delegation.md) explores delegating the node key's
-signing to a short-lived gossip key. `channel_update` batching is specified as an optional
-extension. The questions still open from this note:
+signing to a short-lived gossip key. `channel_update` batching is specified
+as an optional extension. The questions still open from this note:
 
 - How long a node may stay on the stateless path before it should rotate
   its key, given the size cost to everyone who stores its gossip. With

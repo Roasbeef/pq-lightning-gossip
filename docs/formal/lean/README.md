@@ -85,8 +85,7 @@ choice is a candidate correction to the spec; see the last section.
 | Scheme `0x02` length | No receiver check. | Accepts any length, even zero, as the spec reads. |
 | Scheme `0x03` length | At least 133 + 548 bytes. | The same, with no upper bound, as the spec reads. |
 | Unknown scheme byte | Ignore the message. | Decodes to `unknown`, so the receiver can ignore it; the round trip still holds. |
-| SHRINCS funding signature scheme (types 246 and 248 of `channel_announcement_2`, type 10 of `announcement_signatures_2`) | A scheme byte other than `0x02` makes the field invalid, and the receiver ignores the message. | Rejects another byte: the message does not decode. This was a choice before the spec fixed the rule (issue 18, rule 3) and now follows it. The Go decoder rejects it too. |
-| P-521 contribution length in `announcement_signatures_2` | The field is removed. | Moot: the model had rejected lengths other than 66 or 133 bytes (issue 18, rule 4); the field is now outside the schema, and its presence is rejected. |
+| SHRINCS funding signature scheme (types 246 and 248 of `channel_announcement_2`, type 10 of `announcement_signatures_2`) | A scheme byte other than `0x02` makes the field invalid, and the receiver ignores the message. | Rejects another byte: the message does not decode. The Go decoder rejects it too. |
 | `funding_key_1`, `funding_key_2`, `pqc_leaf_path` | Exactly 48, 48 and 64 bytes. | The same: any other length fails to decode. |
 | `disable_flags` (PR 1371) | Data is one `byte`; the default is "empty". | Exactly one byte when present. |
 | Fields with defaults (PR 1371) | SHOULD be omitted when the default is wanted. | An absent field and a field holding its default are different values and different bytes. |
@@ -113,29 +112,28 @@ usage bits, UTF-8 of the alias, and that a DNS hostname is ASCII (its
 
 ## The size tables
 
-`Sizes.lean` builds each message with the contents `cmd/gossipsize` uses
-(a channel of 10,000,000 satoshis with no features, an update that sets
+`Sizes.lean` builds each message with the contents `cmd/gossipsize` uses (a
+channel of 10,000,000 satoshis with no features, an update that sets
 `cltv_expiry_delta` to 144, `htlc_maximum_msat` to 9,900,000,000 and
 `fee_proportional_millionths` to 500, a node announcement with 6 bytes of
 features, a color, a 16-byte alias, one IPv4 address and its KEM keys), with
 zero bytes for keys and signatures, encodes it, and measures it. Every table
 the spec quotes is recomputed this way: the signature field, the stateful
-signature by depth, the message sizes, the largest message, the funding-proof
-options, bytes per channel, batching, batch proof sizes and the stateful
-budget. `#guard` compares each with numbers copied from the output of
-`make sizes` (`cmd/gossipsize`) run on 2026-12-17, after the funding proof was
-changed to reveal only the PQC leaf. The funding signatures in those tables
-are stateful from a leaf at depth 2, the size tool's illustrative
-`announcementLeafDepth`, in the stateful columns, and stateless in the
-stateless ones. Every measured message is decoded again. The PR 1371 column has no message of this model behind it; it
-is computed from PR 1371's value lengths with the same TLV encoder. The tool
-measures that column from lnd's own `lnwire` types.
+signature by depth, the message sizes, the largest message, the
+funding-proof options, bytes per channel, batching, batch proof sizes and
+the stateful budget. `#guard` compares each with numbers copied from the
+output of `make sizes` (`cmd/gossipsize`) as of 2026-12-21. The funding
+signatures in those tables are stateful from a leaf at depth 2, the size
+tool's illustrative `announcementLeafDepth`, in the stateful columns, and
+stateless in the stateless ones. Every measured message is decoded again.
+The PR 1371 column has no message of this model behind it; it is computed
+from PR 1371's value lengths with the same TLV encoder. The tool measures
+that column from lnd's own `lnwire` types.
 
 All of them agree: no number in the model differs from the tool's output.
-One cell needed care. The stateless hybrid at n = 10
-in the batching table is exactly 765.5 bytes, and Python's
-`round`, which the earlier script used, takes it to the even neighbour, 766. The model rounds a half to the
-even neighbour too, and a `#guard` records that the half occurs.
+The
+stateless hybrid at n = 10 in the batching table is exactly 765.5 bytes; the
+model rounds a half to the even neighbour, 766, as the tool does.
 
 The checks were shown to bite. Changing the stateless SHRINCS size from
 5,777 to 5,776 bytes in `Sizes.lean` failed eight `#guard` lines there.
@@ -152,15 +150,15 @@ and duplicated records, a non-minimal BigSize, a truncated integer with a
 leading zero, both or neither of `signature` and `batch_proof`, a batch path
 that is not a multiple of 32 bytes, wrong signature lengths under each
 scheme, `merkle_root_hash`, either or both SHRINCS funding signatures
-missing, a SHRINCS funding signature under scheme `0x01` or `0x03`, the removed
-`p521_funding_signature` present, funding keys of 47, 49 or 115 bytes, a
-`pqc_leaf_path` of 63, 65 or 32 bytes or missing, a missing
-`capacity_satoshis`, identity records with a key missing, short or
-under an unknown even type, `kem_keys` out of order, sharing a usage bit or
-ending in a partial entry, an alias of 33 bytes, an IPv4 list of 7 bytes, a
-missing `features`, and, in `announcement_signatures_2`, a missing SHRINCS
-funding signature, one under scheme `0x01`, or the removed P-521
-contribution.
+missing, a SHRINCS funding signature under scheme `0x01` or `0x03`, the
+removed `p521_funding_signature` present, funding keys of 47, 49 or 115
+bytes, a `pqc_leaf_path` of 63, 65 or 32 bytes or missing, a missing
+`capacity_satoshis`, identity records with a key missing, short or under an
+unknown even type, `kem_keys` out of order, sharing a usage bit, with both
+usage bits on one entry or ending in a partial entry, an alias of 33 bytes,
+an IPv4 list of 7 bytes, a missing `features`, and, in
+`announcement_signatures_2`, a missing SHRINCS funding signature, one under
+scheme `0x01`, or the removed P-521 contribution.
 
 Four mutations of the decoder were each caught by a `#guard` in
 `Checks.lean`: lowering the hybrid's SHRINCS minimum from 548 to 547 bytes,

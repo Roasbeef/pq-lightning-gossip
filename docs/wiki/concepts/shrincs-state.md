@@ -1,7 +1,7 @@
 ---
 title: SHRINCS state and signing cost
 type: concept
-updated: 2026-12-07
+updated: 2026-12-21
 sources: [docs/signatures.md, docs/spec/pq-gossip.md, docs/raw/2026-12-07-shrincs-spec.md]
 ---
 
@@ -21,13 +21,14 @@ Stateful signing in a balanced tree of depth 16 averages 34,209,599 without
 caching, and is cheap only with the tree cached (about 2 MB at depth 16, by
 arithmetic in the note). Signing times were not measured on hardware.
 
-The state guide says a counter must not be kept only on a standard filesystem
-or in an SQL database and asks for a rollback-resistant medium, which most
-routing nodes lack. Hence two rules in the spec: a node that doubts its
-counter signs statelessly, and a retransmitted `announcement_signatures_2`
-resends the stored signature and does not sign again, since a new stateful
-signature would spend a leaf. A reused counter allows forgery under that key.
-A node can choose depth 0, a key that signs only statelessly. The unsettled
-cases are where a routing node keeps a counter and how a stateful funding key
-signs an announcement: see [open questions](../open-questions.md). Related:
+The state guide says a counter must not be kept only on a standard
+filesystem or in an SQL database and asks for a rollback-resistant medium,
+which most routing nodes lack. Hence two rules in the spec: a node that
+doubts its counter signs statelessly, and a retransmitted
+`announcement_signatures_2` resends the stored signature and does not sign
+again, since a new stateful signature would spend a leaf. A reused counter
+allows forgery under that key. A node can choose depth 0, a key that signs
+only statelessly. The unsettled cases are where a routing node keeps a
+counter and which leaves of a funding key are reserved for announcements:
+see [open questions](../open-questions.md). Related:
 [batching](update-batching.md), [the signature field](signature-field.md).

@@ -5,9 +5,9 @@ and amended the same day: **ADR-004 assumes a funding tree that
 pq-lightning-channels replaced on 2026-12-11** (next section). Read that
 section before anything else.
 The baseline is `main` after that merge. Check it with `git log -1 main` and
-`git status`; do not assume. `make check` exited 0 on the branch before the
-merge, and `make lean` exited 0 on 2026-12-17 after the last change to the
-model. CI was not checked.
+`git status`; do not assume. A documentation pass on
+2026-12-21 brought it current. `make check` and `make lean` exited 0 that
+day. The repository has no CI.
 
 ## Read first: ADR-004 and the two-leaf funding tree
 
@@ -80,24 +80,18 @@ Nothing about the design's security is proven.
 | Wire encoding | `*.go`, [wire encoding](wiki/implementation/wire-encoding.md) | Every message encodes and decodes; scheme checks on funding signatures. |
 | Size tool | `cmd/gossipsize`, [size tool](wiki/implementation/size-tool.md) | Prints every size table in the spec; `make check` compares them. |
 | Lean model | [formal/lean/README.md](formal/lean/README.md) | Encodings only: round trip, canonical decoding, injectivity, length, size tables by `#guard`, verification counts. Run by `make lean`, not by `make check`. |
-| Wiki | [index.md](index.md) | Concept, scheme, implementation and source pages; [open questions](wiki/open-questions.md) Q1 to Q21. |
+| Wiki | [index.md](index.md) | Concept, implementation and source pages; [open questions](wiki/open-questions.md) Q1 to Q21. |
 
 ## What ADR-004 settled
 
 The owner accepted [ADR-004](adr/004-pqc-leaf-proof.md) on 2026-12-18. Do
 not reopen it without a new ADR.
 
-- `channel_announcement_2` reveals only the PQC leaf: each node's 48-byte
-  SHRINCS funding key (types 12 and 14) and `pqc_leaf_path` (type 20), the
-  hashes of the combined leaf and the ECC leaf, 64 bytes. A verifier computes
-  `root' = BranchHash(BranchHash(PqcLeaf(k1, k2), combined), ecc)` and
-  compares it with the output's root.
-- Only the SHRINCS funding keys sign the announcement (scheme `0x02`, types
-  246 and 248, required), in every phase. There is no P-521 funding
-  signature and no MuSig2 for gossip. The Go decoder rejects any other
-  scheme in 246, 248 and in `announcement_signatures_2` type 10, and each
-  check has a test that fails without it.
-- No P-521 funding key is published by gossip. The hiding rests on the
+- The announcement reveals only the PQC leaf, and only the SHRINCS funding
+  keys sign it, in every phase
+  ([the spec](spec/pq-gossip.md#the-funding-key-proof)).
+- No P-521 funding key is published by gossip (under A4; see the first
+  section). The hiding rests on the
   preimage resistance of the leaf hashes, and holds only if a new output
   after a spend through the ECC leaf uses fresh P-521 keys.
 - Signer rules: sign from a leaf reserved for announcements, or statelessly;
@@ -128,36 +122,16 @@ bytes (hybrid, stateless), against a limit of 65,535.
 | There is no identity leaf in the funding tree. | 2026-12-07 | ADR-003 |
 | A node learns a peer's keys from gossip, in the P-521 phase too; the requirement on pq-bolt-noise is withdrawn. | 2026-12-07 | `docs/log.md`, the owner direction source page |
 | The announcement reveals only the PQC leaf, and only the SHRINCS funding keys sign. | 2026-12-18 | ADR-004 |
+| The onion KEM key and the transport KEM key are separate key pairs. | 2026-12-21 | pq-bolt-noise ADR-004; the spec's KEM keys section |
 | SHRINCS stateful signing is deterministic (`PRF_msg_sf` has no random input). A fact of the specification at the pinned commit, not a ruling; it need not be checked again. | 2026-12-17 | `docs/log.md`, the SHRINCS source page |
 
 ## The delegation analysis, where it stands
 
-[delegation.md](delegation.md) is an analysis, not a proposal. Its design:
-once an epoch (2,016 blocks, illustrative) the identity SHRINCS key signs a
-certificate naming a short-lived SHRINCS gossip key and separate onion and
-transport KEM keys, and the gossip key signs that epoch's messages.
-
-- Leaves come from content, not a counter. The certificate's is `e - e_0`,
-  with `e = floor(height / 2016)` and `e_0` one origin epoch for the
-  protocol. A gossip message's is `2 * (height - epoch_start) + kind`, with
-  one batch and one node announcement per block.
-- No signing state on disk, under three rules that are argued and not
-  tested: a protocol-wide origin epoch, reissues on the stateless path, and
-  waiting for a new block after a restart, with the highest signed height
-  kept in memory.
-- Signatures: 725 bytes at depth 12 for the gossip key, against 789 for a
-  depth-16 node key; the certificate 660 bytes at depth 8 (about ten years
-  of epochs) or 693 at depth 10 (about 39 years, arithmetic).
-- Not covered: the node signatures of `channel_announcement_2`, unbatched
-  updates of unannounced channels, and invoices still need the identity key.
-- Open in it: where the certificate travels (`node_announcement_2`, each
-  batch, the handshake), how a verifier treats equivocation, the epoch
-  length, and whether onion-key rotation breaks long-lived blinded paths,
-  which depends on pq-sphinx's route blinding and was not checked.
-
-It also records what a zero-knowledge proof of output ownership would add
-(hiding which output is the channel) and the criteria for vetting one. That
-is a separate research track; nothing depends on it.
+[delegation.md](delegation.md) is an analysis, not a proposal. Once an epoch
+the identity SHRINCS key signs a certificate naming a short-lived gossip key
+and the KEM keys, which removes most signing state. Its open points are in
+its last section. Nothing depends on it, nor on its notes about hiding which
+output is the channel with a zero-knowledge proof.
 
 ## Deliberately open
 
@@ -167,9 +141,9 @@ is a separate research track; nothing depends on it.
 | ADR-002 (hashed node id, scheme byte, two phases) | Node identity, signature and phase rules, test vectors | Q1, issue 6 |
 | ADR-003, as amended by ADR-004 | Its status only; ADR-004 already governs the proof | Q2 |
 | Five decoding rules the Lean model had to choose | The spec's verifier rules | Issue 18 |
-| The P-521 signature algorithm and encoding | Every phase-one size (133 bytes assumed) | Issue 8 |
+| The P-521 signature algorithm and encoding | Every phase-one size (133 bytes assumed; pq-lightning-channels provisionally uses 132) | Issue 8 |
 | The base layer's hashing, leaf versions and witness version (A1 to A3), and the PQC script and tree shape (A4) | Test vectors, the root computation | Issues 5 and 10 |
-| Which leaves of a SHRINCS funding key are reserved for announcements | Stateful funding signatures; until then, the stateless path | Requirement on pq-lightning-channels |
+| Which leaves of a SHRINCS funding key are reserved for announcements | Stateful funding signatures; until then, the stateless path | pq-lightning-channels issues 1 and 83 |
 | Whether SHRINCS changes before it is final | Node ids commit to a SHRINCS key from phase one | Issue 9 |
 | When and how the P-521 cutover happens | Phase two | Issue 7 |
 | Batching in phase two, and how queries fetch a batch | Phase-two sizes | Issue 15 |
@@ -182,14 +156,13 @@ is a separate research track; nothing depends on it.
 Issues 1 (MuSig2 on P-521), 2 (no leaf for an announcement) and 3 (P-521
 funding keys published for a channel's lifetime) are answered by ADR-004:
 1 and 3 no longer apply to gossip, and 2 became the reserved-leaf
-requirement below. They are still open on GitHub.
+requirement below.
 
 ## Requirements on other repositories
 
 pq-lightning-channels must:
 
-- define the PQC leaf's script and leaf version as a function of the two
-  SHRINCS funding keys, and the tree's shape (A4);
+- make `funding_hybrid` commit to `SHA256(P_agg)` instead of `P_agg`;
 - reserve leaves in each SHRINCS funding key for announcements, apart from
   the commitment leaves, one per announcement of the key. Its merged
   closing-leaf layout (pull request 38, `Join(Balanced(d), Unbalanced(c-1))`
@@ -199,12 +172,12 @@ pq-lightning-channels must:
   ECC leaf.
 
 All three were filed on 2026-12-18 as pq-lightning-channels
-[issue 83](https://github.com/Roasbeef/pq-lightning-channels/issues/83),
-with the first replaced by the hash of `P_agg` in `funding_hybrid` (above).
+[issue 83](https://github.com/Roasbeef/pq-lightning-channels/issues/83).
 Issue 1 there tracks the announcement leaves.
 
-pq-sphinx must assign suite identifiers, which `kem_keys` uses, and, if
-epoch certificates go ahead, accept KEM keys that rotate per epoch.
+Suite identifiers for `kem_keys` must cover pq-sphinx's and pq-bolt-noise's
+suites; who assigns them is open (issue 11). If epoch certificates go ahead,
+both must accept KEM keys that rotate per epoch.
 pq-bolt-noise would carry a certificate in the handshake for an unannounced
 node.
 
@@ -213,7 +186,8 @@ node.
 - BIP 340, 341 and 360 were recalled for A1 and A2, not re-read.
 - The rewritten pq-lightning-channels design was not read in full. Its
   funding tree (document 3, section 3) was read on 2026-12-18 and is two
-  leaves, not three; "leaf n signs commitment n" comes from the owner.
+  leaves, not three; "leaf n signs commitment n" is rule LF1 of its
+  document 2.
 - btcsuite/btcd PR 2707 was read for signing determinism, not run here.
 - The Lean model has no SHA-256, P-521 or SHRINCS: it does not check
   signatures, node ids, their order, the root computation, the batch root
@@ -227,23 +201,21 @@ node.
 ## What to do next
 
 1. **Amend ADR-004 for the two-leaf tree,** once the owner confirms the
-   hashed `P_agg` in issue 83. Exit: an ADR-004 addendum (or ADR-005) states
+   hashed `P_agg` in issue 83. Exit: an ADR-004 addendum or a new ADR states
    the revealed leaf, the new field and the restated ownership argument; A4
    cites pq-lightning-channels FO3; the spec's messages, the Go records and
    tests, the Lean model and the size tool change together; `make check` and
    `make lean` exit 0.
 2. Follow pq-lightning-channels issue 83 until its spec defines the hashed
    `funding_hybrid`, the reserved announcement leaves and the fresh-key rule.
-   Exit: A4 here cites that spec, not the owner's earlier instruction.
-   (Done 2026-12-18: issues 1, 2 and 3 here were closed with a pointer to
-   ADR-004, and issue 83 was filed.)
+   Exit: step 1 can cite it. (Step 1's exit needs this one's.)
 3. Fix the announcement leaf depth once step 2 settles. Exit: the size
    tool's `announcementLeafDepth` matches that layout, the tables are
    regenerated, and `make check` and `make lean` exit 0.
 4. Settle the five remaining decoding rules of issue 18 in the spec, then
    align the Lean model's choices. Exit: the spec states each rule, the
    table in `docs/formal/lean/README.md` agrees, and `make lean` exits 0.
-5. Owner decision on epoch certificates (Q21). Exit: either an ADR-005 that
+5. Owner decision on epoch certificates (Q21). Exit: either a new ADR that
    reworks ADR-002's phases around certificates, with the spec, Go, Lean
    and sizes changed together, or a dated note in `docs/delegation.md` that
    it is not pursued.
