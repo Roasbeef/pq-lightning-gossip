@@ -12,11 +12,10 @@ verifications the spec's verifier rules call for on one decoded message,
 for three verifiers: phase one, phase two before the P-521 cutover, and
 phase two after it. They are a transcription of the verifier rules, not of
 code. Where the rules say to verify and then ignore (scheme `0x01` in
-phase two), the verification is counted. The funding proof reveals only
-the PQC leaf, so the two SHRINCS funding signatures are the only proof of
-control of the funding output, and every verifier, phase one included,
-checks both. No P-521 funding signature remains. The theorems bound the
-counts over every message the decoder can return.
+phase two), the verification is counted. The only funding
+signatures are the two SHRINCS ones, and every verifier, phase one
+included, checks both. No P-521 funding signature remains. The theorems
+bound the counts over every message the decoder can return.
 -/
 
 namespace Gossip
@@ -60,19 +59,19 @@ def channelAnnouncementCost (v : Verifier) (m : ChannelAnnouncement2) : Cost :=
 ones, and the two SHRINCS funding signatures. -/
 theorem channelAnnouncement_cost_one (m : ChannelAnnouncement2) :
     (channelAnnouncementCost .one m).p521 ≤ 2 ∧ (channelAnnouncementCost .one m).shrincs = 2 := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, s1, s2, _, _⟩ := m
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, s1, s2, _, _⟩ := m
   cases s1 <;> cases s2 <;> simp [channelAnnouncementCost, nodeSigCost, shrincsFundingCost]
 
 theorem channelAnnouncement_cost_twoBefore (m : ChannelAnnouncement2) :
     (channelAnnouncementCost .twoBefore m).p521 ≤ 2 ∧
       (channelAnnouncementCost .twoBefore m).shrincs ≤ 4 := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, s1, s2, _, _⟩ := m
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, s1, s2, _, _⟩ := m
   cases s1 <;> cases s2 <;> simp [channelAnnouncementCost, nodeSigCost, shrincsFundingCost]
 
 theorem channelAnnouncement_cost_twoAfter (m : ChannelAnnouncement2) :
     (channelAnnouncementCost .twoAfter m).p521 ≤ 2 ∧
       (channelAnnouncementCost .twoAfter m).shrincs ≤ 4 := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, s1, s2, _, _⟩ := m
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, s1, s2, _, _⟩ := m
   cases s1 <;> cases s2 <;> simp [channelAnnouncementCost, nodeSigCost, shrincsFundingCost]
 
 /-- `announcement_signatures_2`: the node signature, and the sender's

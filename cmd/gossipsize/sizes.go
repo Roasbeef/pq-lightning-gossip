@@ -192,8 +192,11 @@ func channelAnnouncement(id pqgossip.SigScheme, sigLen,
 			pqgossip.ShrincsKey{},
 		),
 		Outpoint: tlv.NewRecordT[tlv.TlvType18](lnwire.OutPoint{}),
-		PQCLeafPath: tlv.NewRecordT[tlv.TlvType20](
-			pqgossip.PQCLeafPath{},
+		ECCLeafHash: tlv.NewRecordT[tlv.TlvType20](
+			pqgossip.ECCLeafHash{},
+		),
+		AggKeyHash: tlv.NewRecordT[tlv.TlvType22](
+			pqgossip.AggKeyHash{},
 		),
 		NodeSignature1: tlv.NewRecordT[tlv.TlvType240](
 			sig(id, sigLen),
@@ -207,14 +210,15 @@ func channelAnnouncement(id pqgossip.SigScheme, sigLen,
 }
 
 // fundingProofSize returns the bytes of the funding-proof records of a
-// channel_announcement_2: the two funding keys, the PQC leaf path and the two
-// SHRINCS funding signatures.
+// channel_announcement_2: the two funding keys, the ECC leaf hash, the
+// aggregate key hash and the two SHRINCS funding signatures.
 func fundingProofSize(funding int) (int, error) {
 	msg := channelAnnouncement(pqgossip.SchemeP521, 0, funding)
 
 	return recordsSize(
-		&msg.FundingKey1, &msg.FundingKey2, &msg.PQCLeafPath,
-		&msg.ShrincsFundingSignature1, &msg.ShrincsFundingSignature2,
+		&msg.FundingKey1, &msg.FundingKey2, &msg.ECCLeafHash,
+		&msg.AggKeyHash, &msg.ShrincsFundingSignature1,
+		&msg.ShrincsFundingSignature2,
 	)
 }
 
@@ -587,27 +591,29 @@ func report() (string, error) {
 		out = append(out, fmt.Sprintf(format, args...))
 	}
 
-	// All three are the length of a record's value, measured from the
-	// record.
+	// Each is the length of a record's value, measured from the record.
 	id := identity()
 	idRecord := id.Record()
 	fundingKey := pqgossip.ShrincsKey{}
 	fundingRecord := fundingKey.Record()
-	path := pqgossip.PQCLeafPath{}
-	pathRecord := path.Record()
+	eccLeaf := pqgossip.ECCLeafHash{}
+	eccLeafRecord := eccLeaf.Record()
+	aggKey := pqgossip.AggKeyHash{}
+	aggKeyRecord := aggKey.Record()
 
 	line("Inputs: P-521 key %d bytes, P-521 signature %d bytes "+
 		"(assumed). SHRINCS key %d bytes, stateless signature %s "+
 		"bytes, stateful signature %s bytes (balanced tree of depth "+
 		"%d). Identity record %d bytes. Funding key record %d bytes, "+
-		"the SHRINCS funding key alone. PQC leaf path record %d "+
-		"bytes. Stateful funding signatures are %s bytes, from a "+
-		"leaf at depth %d, an illustrative choice. Every signature "+
-		"field adds a 1-byte scheme identifier.",
+		"the SHRINCS funding key alone. ECC leaf hash record %d "+
+		"bytes, aggregate key hash record %d bytes. Stateful "+
+		"funding signatures are %s bytes, from a leaf at depth %d, "+
+		"an illustrative choice. Every signature field adds a "+
+		"1-byte scheme identifier.",
 		pqgossip.P521KeySize, p521Sig, pqgossip.ShrincsKeySize,
 		comma(shrincsSLSig), comma(sfNode), nodeKeyDepth,
-		idRecord.Size(), fundingRecord.Size(), pathRecord.Size(),
-		comma(sfAnn), announcementLeafDepth)
+		idRecord.Size(), fundingRecord.Size(), eccLeafRecord.Size(),
+		aggKeyRecord.Size(), comma(sfAnn), announcementLeafDepth)
 	line("")
 
 	line("Signature field, the value of one signature TLV, in bytes.")
@@ -700,14 +706,14 @@ func report() (string, error) {
 	line("")
 
 	line("Funding-proof options. Every option carries the two SHRINCS " +
-		"funding keys, the PQC leaf path and one SHRINCS funding " +
-		"signature per node; they differ in where the funding " +
-		"signatures come from and, in parentheses, in the scheme of " +
-		"the node signatures. \"Proof\" is the bytes of the " +
-		"funding-proof records in `channel_announcement_2`: the two " +
-		"funding keys, the path and the two funding signatures. " +
-		"\"Per node\" is the `announcement_signatures_2` each node " +
-		"sends.")
+		"funding keys, the ECC leaf hash, the aggregate key hash " +
+		"and one SHRINCS funding signature per node; they differ in " +
+		"where the funding signatures come from and, in " +
+		"parentheses, in the scheme of the node signatures. " +
+		"\"Proof\" is the bytes of the funding-proof records in " +
+		"`channel_announcement_2`: the two funding keys, the two " +
+		"hashes and the two funding signatures. \"Per node\" is the " +
+		"`announcement_signatures_2` each node sends.")
 	line("")
 	rows = nil
 	for _, o := range options {

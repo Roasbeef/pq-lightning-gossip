@@ -25,7 +25,7 @@ nothing in it bears on the security of the design.
 | `GossipModel/Bytes.lean` | Big-endian integers over `List UInt8`, and their round-trip lemmas. |
 | `GossipModel/Tlv.lean` | BOLT 1 BigSize (minimal encodings only) and TLV streams (strictly ascending types), with the round trip and the canonical-decoding theorem for streams. |
 | `GossipModel/Codec.lean` | `Codec` and `PCodec`: an encoder and decoder that carry their two laws as fields. Combinators for fixed bytes, `u16`/`u32`, truncated integers, sequences, `u16`-length-prefixed bytes, lists, tags and filters. |
-| `GossipModel/Fields.lean` | The spec's field types: the signature field and its modes, the SHRINCS funding signature, the identity record, outpoint, the PQC leaf path, `kem_keys`, addresses, the alias, the batch proof. |
+| `GossipModel/Fields.lean` | The spec's field types: the signature field and its modes, the SHRINCS funding signature, the identity record, outpoint, `kem_keys`, addresses, the alias, the batch proof. |
 | `GossipModel/Schema.lean` | The mapping from typed fields to a record list, and `MsgCodec`, which proves the round trip, canonical decoding, injectivity and the length sum for any message at once. |
 | `GossipModel/Messages.lean` | `channel_announcement_2`, `announcement_signatures_2`, `channel_update_2`, `node_announcement_2` and `channel_update_batch`. |
 | `GossipModel/Theorems.lean` | The headline theorems, stated per message. |
@@ -63,8 +63,8 @@ theorem).
 length `n`. For instance a `channel_update_batch` is
 `2 + optLen 0 (fixed 32) chainHash + recLen 2 32 + recLen 4 4 + recLen 6 32 +
 recLen 8 2 + recLen 240 (1 + sigLen signature)`. The fixed parts are proved
-lengths: a funding key 48 bytes, an outpoint 34, the PQC leaf path 64, a
-creator-made identity record 119, a signature field 1 plus its signature,
+lengths: a funding key 48 bytes, an outpoint 34, `ecc_leaf_hash` and
+`agg_key_hash` 32 each, a creator-made identity record 119, a signature field 1 plus its signature,
 and a SHRINCS funding signature 1 plus its signature.
 
 All of these rest on the generic theorems `decStream_encStream`,
@@ -86,7 +86,7 @@ choice is a candidate correction to the spec; see the last section.
 | Scheme `0x03` length | At least 133 + 548 bytes. | The same, with no upper bound, as the spec reads. |
 | Unknown scheme byte | Ignore the message. | Decodes to `unknown`, so the receiver can ignore it; the round trip still holds. |
 | SHRINCS funding signature scheme (types 246 and 248 of `channel_announcement_2`, type 10 of `announcement_signatures_2`) | A scheme byte other than `0x02` makes the field invalid, and the receiver ignores the message. | Rejects another byte: the message does not decode. The Go decoder rejects it too. |
-| `funding_key_1`, `funding_key_2`, `pqc_leaf_path` | Exactly 48, 48 and 64 bytes. | The same: any other length fails to decode. |
+| `funding_key_1`, `funding_key_2`, `ecc_leaf_hash`, `agg_key_hash` | Exactly 48, 48, 32 and 32 bytes. | The same: any other length fails to decode. |
 | `disable_flags` (PR 1371) | Data is one `byte`; the default is "empty". | Exactly one byte when present. |
 | Fields with defaults (PR 1371) | SHOULD be omitted when the default is wanted. | An absent field and a field holding its default are different values and different bytes. |
 | `short_channel_id` of `channel_update_2` | The `sciddir` form, direction 0 or 1. | Exactly 9 bytes; the direction byte's value is not checked. |
@@ -103,8 +103,8 @@ presence of any of them is rejected.
 
 Not modeled, because each needs a hash, a curve or a table the model does
 not have: that `p521_key` is a point on P-521, the node id and the order
-`node_id_1 < node_id_2`, the funding output's root recomputed from the PQC
-leaf and `pqc_leaf_path`, signatures, the batch root fold and
+`node_id_1 < node_id_2`, `HybridLeaf` with its sort of the two funding keys,
+the funding output's root, signatures, the batch root fold and
 whether a path has the batch's depth, the suite lengths of `kem_keys` (no
 suite is assigned), the sender rule that `kem_keys` has entries for both
 usage bits, UTF-8 of the alias, and that a DNS hostname is ASCII (its
@@ -137,9 +137,9 @@ model rounds a half to the even neighbour, 766, as the tool does.
 
 The checks were shown to bite. Changing the stateless SHRINCS size from
 5,777 to 5,776 bytes in `Sizes.lean` failed eight `#guard` lines there.
-Changing an expected number by one (23,855 to 23,856 for the largest message,
+Changing an expected number by one (23,857 to 23,858 for the largest message,
 and 8,465 to 8,466 in the message table) failed those two lines. Both
-mutations were re-run on 2026-12-17.
+mutations were re-run on 2026-12-21.
 
 ## Negative checks
 
@@ -152,7 +152,8 @@ that is not a multiple of 32 bytes, wrong signature lengths under each
 scheme, `merkle_root_hash`, either or both SHRINCS funding signatures
 missing, a SHRINCS funding signature under scheme `0x01` or `0x03`, the
 removed `p521_funding_signature` present, funding keys of 47, 49 or 115
-bytes, a `pqc_leaf_path` of 63, 65 or 32 bytes or missing, a missing
+bytes, an `ecc_leaf_hash` of 31, 33 or 64 bytes or missing, an
+`agg_key_hash` of 31, 33 or 67 bytes or missing, those two swapped, a missing
 `capacity_satoshis`, identity records with a key missing, short or under an
 unknown even type, `kem_keys` out of order, sharing a usage bit, with both
 usage bits on one entry or ending in a partial entry, an alias of 33 bytes,
@@ -179,7 +180,7 @@ signature under scheme `0x02` and the SHRINCS half of a hybrid have no upper
 length in the spec. With the signature sizes the spec names at their
 largest (stateless SHRINCS, 5,777 bytes, in hybrid node signatures and in
 both funding signatures), a chain hash, creator-made identity records and
-no features, a `channel_announcement_2` is 23,889 bytes (`#guard` in
+no features, a `channel_announcement_2` is 23,891 bytes (`#guard` in
 `Checks.lean`). Each signature digest is over the signed range of one
 message, so its input is under 65,535 bytes too, and a
 `channel_announcement_2` has exactly four signature fields, so at most four
@@ -194,8 +195,7 @@ returns, the theorems in `Bounds.lean` give:
 | Phase two, before the P-521 cutover | at most 2 | at most 4 |
 | Phase two, after the P-521 cutover | at most 2 | at most 4 |
 
-The funding proof reveals only the PQC leaf, so the two SHRINCS funding
-signatures are the only proof of control of the funding output and the
+The two SHRINCS funding signatures are the only funding signatures, and the
 model counts them for every verifier, phase one included; no P-521 funding
 signature remains. The P-521 count is the node signatures alone. The bound
 is reached by two hybrid node signatures and the two SHRINCS funding

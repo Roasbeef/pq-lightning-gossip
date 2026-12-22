@@ -26,14 +26,15 @@ and the history of changes is in [log.md](log.md).
 - [ADR-001](adr/001-identity-leaf.md): an identity leaf in the funding output. Superseded by ADR-003.
 - [ADR-002](adr/002-two-phase-signatures.md): agile signatures, P-521 first, and a node id that commits to both keys. Proposed.
 - [ADR-003](adr/003-no-identity-leaf.md): no identity leaf, and the funding keys prove control of the output. Proposed; its reveal rule amended by ADR-004.
-- [ADR-004](adr/004-pqc-leaf-proof.md): the announcement reveals only the PQC leaf, and only the SHRINCS funding keys sign, so no P-521 funding key is published. Accepted 2026-12-18; its tree assumption is out of date (see its addendum).
+- [ADR-004](adr/004-pqc-leaf-proof.md): the announcement reveals only the PQC leaf, and only the SHRINCS funding keys sign, so no P-521 funding key is published. Accepted 2026-12-18; what it reveals is amended by ADR-005.
+- [ADR-005](adr/005-hybrid-leaf-proof.md): the announcement reveals the hybrid leaf, with `P_agg` hashed, and the hash of the ECC leaf; what the proof then shows. Accepted 2026-12-21.
 
 ## Concepts
 
 - [Node identity](wiki/concepts/node-identity.md): the identity record, the hashed node id, and why both keys are committed from the start.
 - [The signature field](wiki/concepts/signature-field.md): the scheme byte, the three schemes, and what is signed.
 - [Phases and the P-521 cutover](wiki/concepts/phases-and-cutover.md): what phase one and phase two verifiers accept, and the cutover.
-- [The funding-key proof](wiki/concepts/funding-key-proof.md): how an announcement proves ownership of a script-tree output.
+- [The funding-key proof](wiki/concepts/funding-key-proof.md): how an announcement ties two nodes to a script-tree output, and what that does not show.
 - [KEM keys in gossip](wiki/concepts/kem-keys.md): the `kem_keys` TLV that publishes onion and transport keys.
 - [`channel_update_2` batching](wiki/concepts/update-batching.md): one signature over a Merkle root of a node's updates.
 - [SHRINCS state and signing cost](wiki/concepts/shrincs-state.md): the stateful and stateless paths, their sizes, and the state rules.

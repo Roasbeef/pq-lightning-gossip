@@ -15,6 +15,7 @@
 // decoded message encodes to the same signed bytes it was read from. An
 // unknown record outside the signed range is dropped, since no signature
 // covers it. The reader rules that relate fields to one another, such as the
-// order of the two node ids, and every signature check, are not implemented. The type numbers, message types and scheme identifiers are the
-// spec's placeholders.
+// order of the two node ids, the funding root computation and every signature
+// check are not implemented. The type numbers, message types and scheme
+// identifiers are the spec's placeholders.
 package pqgossip

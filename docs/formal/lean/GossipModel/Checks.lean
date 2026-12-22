@@ -87,7 +87,9 @@ def as2 : List Rec :=
 -- funding signature missing, or both; the removed `p521_funding_signature`
 -- present; a SHRINCS funding signature under scheme 0x01 or 0x03; a funding
 -- key of 47 or 49 bytes, or of the 115 bytes of the old P-521 and SHRINCS
--- pair; a PQC leaf path of 63, 65 or 32 bytes, or missing.
+-- pair; an ECC leaf hash of 31 or 33 bytes, of the 64 bytes of the old
+-- path of two hashes, or missing; an aggregate key hash of 31 or 33 bytes,
+-- of the 67 bytes of a P-521 key, or missing; the two hashes swapped.
 #guard !okCA (insRec (16, zeros 32) ca)
 #guard !okCA (ca.filter (fun r => r.1 != 248))
 #guard !okCA (ca.filter (fun r => r.1 != 246))
@@ -100,11 +102,20 @@ def as2 : List Rec :=
 #guard !okCA (setRec 12 (zeros 47) ca)
 #guard !okCA (setRec 14 (zeros 49) ca)
 #guard !okCA (setRec 12 (zeros 115) ca)
-#guard okCA (setRec 20 (zeros 64) ca)
-#guard !okCA (setRec 20 (zeros 63) ca)
-#guard !okCA (setRec 20 (zeros 65) ca)
-#guard !okCA (setRec 20 (zeros 32) ca)
+#guard okCA (setRec 20 (zeros 32) ca)
+#guard !okCA (setRec 20 (zeros 31) ca)
+#guard !okCA (setRec 20 (zeros 33) ca)
+#guard !okCA (setRec 20 (zeros 64) ca)
 #guard !okCA (ca.filter (fun r => r.1 != 20))
+#guard okCA (setRec 22 (zeros 32) ca)
+#guard !okCA (setRec 22 (zeros 31) ca)
+#guard !okCA (setRec 22 (zeros 33) ca)
+#guard !okCA (setRec 22 (zeros 67) ca)
+#guard !okCA (ca.filter (fun r => r.1 != 22))
+#guard okCA (ca.filter (fun r => r.1 < 20) ++ [(20, zeros 32), (22, zeros 32)] ++
+  ca.filter (fun r => 22 < r.1))
+#guard !okCA (ca.filter (fun r => r.1 < 20) ++ [(22, zeros 32), (20, zeros 32)] ++
+  ca.filter (fun r => 22 < r.1))
 #guard !okCA (ca.filter (fun r => r.1 != 6))
 
 -- Identity record: `shrincs_key` missing, a short key, an unknown even
@@ -169,6 +180,6 @@ def worstSigs : AnnouncementSignatures2 := announcementSignatures (sigOf .hsl) s
 -- size the spec names (stateless SHRINCS), creator-made identity records
 -- and no features. Features and odd identity-record types are unbounded,
 -- so this is not a bound on what a peer can send; BOLT 1's limit is.
-#guard len ChannelAnnouncement2.codec { worst with chainHash := some (vz 32) } = 23889
+#guard len ChannelAnnouncement2.codec { worst with chainHash := some (vz 32) } = 23891
 
 end Gossip.Checks

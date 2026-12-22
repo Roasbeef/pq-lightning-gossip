@@ -49,14 +49,6 @@ func genFundingKey(t *rapid.T, label string) ShrincsKey {
 	return ShrincsKey(genBytes(t, ShrincsKeySize, label))
 }
 
-// genPQCLeafPath draws the two sibling hashes of a PQC leaf.
-func genPQCLeafPath(t *rapid.T) PQCLeafPath {
-	return PQCLeafPath{
-		CombinedLeafHash: genHash(t, "combinedLeaf"),
-		ECCLeafHash:      genHash(t, "eccLeaf"),
-	}
-}
-
 // genOpt draws either an unset optional record or one set to what gen draws.
 func genOpt[T tlv.TlvType, V any](t *rapid.T, label string,
 	gen func() tlv.RecordT[T, V]) tlv.OptionalRecordT[T, V] {
@@ -156,7 +148,12 @@ func genChannelAnnouncement(t *rapid.T) lnwire.Message {
 			Hash:  genHash(t, "txid"),
 			Index: uint32(rapid.Uint16().Draw(t, "vout")),
 		}),
-		PQCLeafPath: tlv.NewRecordT[tlv.TlvType20](genPQCLeafPath(t)),
+		ECCLeafHash: tlv.NewRecordT[tlv.TlvType20](
+			ECCLeafHash(genHash(t, "eccLeaf")),
+		),
+		AggKeyHash: tlv.NewRecordT[tlv.TlvType22](
+			AggKeyHash(genHash(t, "aggKey")),
+		),
 		NodeSignature1: tlv.NewRecordT[tlv.TlvType240](
 			genSig(t, "sig1"),
 		),
@@ -449,7 +446,7 @@ func TestRequiredRecords(t *testing.T) {
 
 	required := map[string][]tlv.Type{
 		"channel_announcement_2": {
-			4, 6, 8, 10, 12, 14, 18, 20, 240, 242, 246, 248,
+			4, 6, 8, 10, 12, 14, 18, 20, 22, 240, 242, 246, 248,
 		},
 		"announcement_signatures_2": {0, 2, 4, 6, 10},
 		"channel_update_2":          {2, 4},
@@ -592,7 +589,8 @@ func TestMalformedRecords(t *testing.T) {
 		p521    P521Key
 		shrincs ShrincsKey
 		sig     SigField
-		path    PQCLeafPath
+		eccLeaf ECCLeafHash
+		aggKey  AggKeyHash
 		kem     KemKeys
 		proof   BatchProof
 		id      IdentityRecord
@@ -608,8 +606,11 @@ func TestMalformedRecords(t *testing.T) {
 		err := decodeValue(shrincs.Record(), make([]byte, n))
 		require.ErrorIs(t, err, ErrRecord)
 	}
-	for _, n := range []int{PQCLeafPathSize - 1, PQCLeafPathSize + 1} {
-		err := decodeValue(path.Record(), make([]byte, n))
+	for _, n := range []int{HashSize - 1, HashSize + 1} {
+		err := decodeValue(eccLeaf.Record(), make([]byte, n))
+		require.ErrorIs(t, err, ErrRecord)
+
+		err = decodeValue(aggKey.Record(), make([]byte, n))
 		require.ErrorIs(t, err, ErrRecord)
 	}
 	for _, n := range []int{8, 10} {
@@ -668,9 +669,10 @@ func TestMalformedRecords(t *testing.T) {
 // TestFundingProofRecords checks the decoding rules of the funding proof in
 // channel_announcement_2 and announcement_signatures_2 on whole messages:
 // each funding key is exactly a SHRINCS key, so the old 115-byte record of
-// both funding keys is refused; the PQC leaf path is exactly two hashes; the
-// SHRINCS funding signatures are required and under scheme 0x02; and the
-// removed P-521 funding
+// both funding keys is refused; the ECC leaf hash and the aggregate key hash
+// are each required and exactly one hash, so the old 64-byte path of two
+// hashes is refused, and they come in that order; the SHRINCS funding
+// signatures are required and under scheme 0x02; and the removed P-521 funding
 // signature types are unknown even types, which are refused.
 func TestFundingProofRecords(t *testing.T) {
 	t.Parallel()
@@ -729,11 +731,17 @@ func TestFundingProofRecords(t *testing.T) {
 				make([]byte, P521KeySize+ShrincsKeySize),
 			},
 
-			// A PQC leaf path one byte short or long, and one of a
-			// single hash.
-			{ann, newAnn, 20, make([]byte, PQCLeafPathSize-1)},
-			{ann, newAnn, 20, make([]byte, PQCLeafPathSize+1)},
-			{ann, newAnn, 20, make([]byte, HashSize)},
+			// An ECC leaf hash one byte short or long, and the old
+			// path of two hashes.
+			{ann, newAnn, 20, make([]byte, HashSize-1)},
+			{ann, newAnn, 20, make([]byte, HashSize+1)},
+			{ann, newAnn, 20, make([]byte, 2*HashSize)},
+
+			// An aggregate key hash one byte short or long, and a
+			// P-521 key in place of its hash.
+			{ann, newAnn, 22, make([]byte, HashSize-1)},
+			{ann, newAnn, 22, make([]byte, HashSize+1)},
+			{ann, newAnn, 22, make([]byte, P521KeySize)},
 
 			// A funding signature under a scheme other than
 			// 0x02.
@@ -752,8 +760,9 @@ func TestFundingProofRecords(t *testing.T) {
 			require.ErrorIs(t, err, ErrRecord, "type %d", tc.typ)
 		}
 
-		// A missing SHRINCS funding signature.
-		for _, typ := range []tlv.Type{246, 248} {
+		// A missing leaf hash, aggregate key hash or SHRINCS funding
+		// signature.
+		for _, typ := range []tlv.Type{20, 22, 246, 248} {
 			err := (&ChannelAnnouncement2{}).Decode(
 				rebuild(ann, typ, nil), 0,
 			)
@@ -763,6 +772,21 @@ func TestFundingProofRecords(t *testing.T) {
 			rebuild(sigs, 10, nil), 0,
 		)
 		require.ErrorIs(t, err, ErrRecord)
+
+		// The ECC leaf hash and the aggregate key hash in the wrong
+		// order.
+		wire := encode(t, ann)
+		first := append([]byte{20, HashSize}, ann.ECCLeafHash.Val[:]...)
+		second := append([]byte{22, HashSize}, ann.AggKeyHash.Val[:]...)
+		inOrder := append(bytes.Clone(first), second...)
+		require.Equal(t, 1, bytes.Count(wire, inOrder))
+		swapped := bytes.Replace(
+			wire, inOrder, append(bytes.Clone(second), first...), 1,
+		)
+		err = (&ChannelAnnouncement2{}).Decode(
+			bytes.NewReader(swapped), 0,
+		)
+		require.ErrorIs(t, err, tlv.ErrStreamNotCanonical)
 
 		// The unmodified messages decode, so each failure above is the
 		// one change made.

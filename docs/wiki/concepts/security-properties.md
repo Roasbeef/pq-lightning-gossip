@@ -2,7 +2,7 @@
 title: Security properties
 type: concept
 updated: 2026-12-21
-sources: [docs/spec/pq-gossip.md, docs/signatures.md, docs/adr/002-two-phase-signatures.md, docs/adr/003-no-identity-leaf.md, docs/adr/004-pqc-leaf-proof.md]
+sources: [docs/spec/pq-gossip.md, docs/signatures.md, docs/adr/002-two-phase-signatures.md, docs/adr/003-no-identity-leaf.md, docs/adr/004-pqc-leaf-proof.md, docs/adr/005-hybrid-leaf-proof.md]
 ---
 
 # Security properties
@@ -20,9 +20,23 @@ below is argued in prose in the cited documents.
 | A hybrid cannot be stripped to P-521 alone | The scheme byte is inside the signed digest | [Signature field](signature-field.md) |
 | Phase-one gossip has no post-quantum authentication of nodes | Every node signature is P-521; only the funding signatures are SHRINCS | [Phases and cutover](phases-and-cutover.md) |
 | A P-521 forger cannot spend funds through gossip | Gossip authorizes no transaction and identity keys are never funding keys | `docs/signatures.md` |
-| An announcement publishes no P-521 funding key, so an announced channel's ECC leaf key stays behind a hash until a spend (ADR-004, accepted) | Only the PQC leaf is revealed; the ECC and combined leaves are given as hashes. Rests on the preimage resistance of the leaf hashes. Holds only under A4's three-leaf tree, which pq-lightning-channels has replaced | [Funding-key proof](funding-key-proof.md) |
+| An announcement publishes no P-521 funding key, so `P_agg` stays behind hashes until a spend (ADR-004, ADR-005) | The revealed hybrid leaf holds `SHA256(P_agg)`, and the ECC leaf is given as a hash. Rests on the preimage resistance of SHA-256 over a high-entropy key. Fails if an earlier spend, through either leaf, revealed the same `P_agg` | [Funding-key proof](funding-key-proof.md) |
+| Both announcing SHRINCS keys must approve every spend through `funding_hybrid` | The root commits to a hybrid leaf under those keys, and both keys sign the announcement | [Funding-key proof](funding-key-proof.md) |
 | A stateful counter reuse allows forgery under that key | The SHRINCS rule | [SHRINCS state](shrincs-state.md) |
 | Verification cost is a denial-of-service surface | Up to 2,792 compressions for a stateless check; receivers check cheap things first | spec, Security considerations |
+
+## What the funding proof does not show
+
+The announcing SHRINCS keys cannot spend alone, since `P_agg` must also sign
+in `funding_hybrid`, and a verifier cannot check that the announcers can sign for it.
+`funding_ecc` needs no SHRINCS key, so until ECC leaves are disabled whoever
+can sign for `P_agg` can move the output without the announcers. A verifier also
+cannot check that the hidden `ecc_leaf_hash` is `<P_agg> OP_CHECKSIG` or uses
+the same `P_agg`. Once ECC leaves are disabled, no spend is possible without
+both announcing keys only if the hidden sibling is an ECC-version leaf. That
+is not visible, so it stays a limit of the proof.
+
+## What a P-521 break gives in phase one
 
 What an attacker with a P-521 break can do in phase one, per
 `docs/signatures.md`: forge `channel_update_2`, replace KEM keys in

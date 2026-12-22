@@ -30,14 +30,9 @@ const (
 	// identity record.
 	NodeIDSize = 32
 
-	// HashSize is the length of one hash of a batch proof's path or of
-	// the PQC leaf's path.
+	// HashSize is the length of one hash: of a batch proof's path, of the
+	// ECC leaf or of the aggregate P-521 funding key.
 	HashSize = sha256.Size
-
-	// PQCLeafPathSize is the length of the pqc_leaf_path record of
-	// channel_announcement_2: the two sibling hashes from the PQC leaf to
-	// the funding output's root.
-	PQCLeafPathSize = 2 * HashSize
 )
 
 // ErrRecord is returned when a record's value does not have the form the spec
@@ -248,48 +243,26 @@ func (i *IdentityRecord) Record() tlv.Record {
 	return tlv.MakeDynamicRecord(0, nil, size, encode, decode)
 }
 
-// PQCLeafPath is the pqc_leaf_path record of channel_announcement_2: the
-// sibling hashes on the path from the funding output's PQC leaf to its root,
-// nearest first. With the two SHRINCS funding keys, which make the PQC leaf,
-// they let a verifier recompute the root without learning the P-521 funding
-// keys, which stay behind ECCLeafHash.
-type PQCLeafPath struct {
-	// CombinedLeafHash is the hash of the leaf that needs both kinds of
-	// key, the PQC leaf's sibling.
-	CombinedLeafHash [HashSize]byte
+// ECCLeafHash is the ecc_leaf_hash record of channel_announcement_2: the leaf
+// hash of funding_ecc, the sibling of funding_hybrid in the funding output's
+// tree. A verifier cannot tell what it hides. It is a type of its own so that
+// it cannot be swapped with an AggKeyHash.
+type ECCLeafHash [HashSize]byte
 
-	// ECCLeafHash is the hash of the ECC leaf, the sibling of the branch
-	// that holds the other two leaves.
-	ECCLeafHash [HashSize]byte
+// Record returns the hash's TLV record.
+func (h *ECCLeafHash) Record() tlv.Record {
+	return fixedRecord(h[:])
 }
 
-// Record returns the path's TLV record. Its value is exactly
-// PQCLeafPathSize bytes.
-func (p *PQCLeafPath) Record() tlv.Record {
-	encode := func(w io.Writer, _ interface{}, _ *[8]byte) error {
-		if _, err := w.Write(p.CombinedLeafHash[:]); err != nil {
-			return err
-		}
-		_, err := w.Write(p.ECCLeafHash[:])
+// AggKeyHash is the agg_key_hash record of channel_announcement_2: the SHA-256
+// hash of P_agg, the aggregate P-521 funding key, as funding_hybrid commits to
+// it. With the two SHRINCS funding keys it lets a verifier rebuild
+// funding_hybrid without learning P_agg.
+type AggKeyHash [HashSize]byte
 
-		return err
-	}
-	decode := func(r io.Reader, _ interface{}, _ *[8]byte,
-		l uint64) error {
-
-		if l != PQCLeafPathSize {
-			return fmt.Errorf("%w: PQC leaf path of %d bytes",
-				ErrRecord, l)
-		}
-		if _, err := io.ReadFull(r, p.CombinedLeafHash[:]); err != nil {
-			return err
-		}
-		_, err := io.ReadFull(r, p.ECCLeafHash[:])
-
-		return err
-	}
-
-	return tlv.MakeStaticRecord(0, nil, PQCLeafPathSize, encode, decode)
+// Record returns the hash's TLV record.
+func (h *AggKeyHash) Record() tlv.Record {
+	return fixedRecord(h[:])
 }
 
 const (

@@ -11,11 +11,11 @@ a channel of 10,000,000 satoshis with no features, an update that sets
 of features, a color, a 16-byte alias, one IPv4 address and its KEM keys.
 Keys and signatures are zero bytes of the assumed lengths, which changes
 no length. The `#guard` lines compare the results with the numbers
-`cmd/gossipsize` printed (`make sizes`) on 2026-12-17, after the funding
-proof was changed to reveal only the PQC leaf, copied from its output. The
-build fails if the model and those numbers disagree. Each concrete message
-is also decoded again, so the decoder runs on every message the tables
-measure.
+`cmd/gossipsize` printed (`make sizes`) on 2026-12-21, after the funding
+proof was changed to reveal the hybrid leaf with a hash of the aggregate
+P-521 key, copied from its output. The build fails if the model and those
+numbers disagree. Each concrete message is also decoded again, so the
+decoder runs on every message the tables measure.
 
 The PR 1371 column has no message of this model behind it. It is computed
 with the same TLV encoder from PR 1371's value lengths. `cmd/gossipsize` measures that column from
@@ -91,7 +91,8 @@ def channelAnnouncement (sig : SigField) (f : Nat) : ChannelAnnouncement2 where
   fundingKey1 := vz 48
   fundingKey2 := vz 48
   outpoint := (vz 32, ⟨0, by decide⟩)
-  pqcLeafPath := (vz 32, vz 32)
+  eccLeafHash := vz 32
+  aggKeyHash := vz 32
   nodeSignature1 := sig
   nodeSignature2 := sig
   shrincsFunding1 := zeros f
@@ -204,7 +205,7 @@ def messageTable : List (List Nat) :=
     pr1371Node :: modes.map (naLen kemTwoMlkem),
     pr1371Node :: modes.map (naLen kemMixed) ]
 #guard messageTable =
-  [[259, 1871, 3187, 23589, 3453, 23855], [146, 785, 1443, 11644, 1576, 11777],
+  [[259, 1873, 3189, 23591, 3455, 23857], [146, 785, 1443, 11644, 1576, 11777],
    [100, 170, 828, 5816, 961, 5949],
    [148, 2686, 3344, 8332, 3477, 8465], [148, 2752, 3410, 8398, 3543, 8531]]
 
@@ -213,7 +214,7 @@ announcement and node announcement rows. -/
 def largest : Nat :=
   ((modes.map caLen) ++ (modes.map (naLen kemTwoMlkem)) ++
     (modes.map (naLen kemMixed))).foldl max 0
-#guard largest = 23855
+#guard largest = 23857
 #guard largest ≤ maxMessage
 
 -- Every message the table measures decodes back.
@@ -233,9 +234,10 @@ bare stateful SHRINCS node signatures. -/
 def options : List (Mode × Nat) :=
   [(.p521, annLen), (.p521, sfLen), (.p521, slLen), (.hsf, annLen), (.sf, annLen)]
 
-/-- The types of the funding-proof records: the two funding keys, the PQC
-leaf path and the two SHRINCS funding signatures. -/
-def proofTypes : List Nat := [12, 14, 20, 246, 248]
+/-- The types of the funding-proof records: the two funding keys, the ECC
+leaf hash, the aggregate key hash and the two SHRINCS funding
+signatures. -/
+def proofTypes : List Nat := [12, 14, 20, 22, 246, 248]
 
 /-- The bytes of the funding-proof records of an announcement, measured
 from its records. -/
@@ -249,8 +251,8 @@ def optionsTable : List (List Nat) :=
      len ChannelAnnouncement2.codec (channelAnnouncement (sigOf m) f),
      len AnnouncementSignatures2.codec (announcementSignatures (sigOf m) f)])
 #guard optionsTable =
-  [[1304, 1871, 785], [1754, 2321, 1010], [11730, 12297, 5998], [1304, 3453, 1576],
-   [1304, 3187, 1443]]
+  [[1306, 1873, 785], [1756, 2323, 1010], [11732, 12299, 5998], [1306, 3455, 1576],
+   [1306, 3189, 1443]]
 #guard options.all (fun (m, f) =>
   decodes ChannelAnnouncement2.codec (channelAnnouncement (sigOf m) f) &&
   decodes AnnouncementSignatures2.codec (announcementSignatures (sigOf m) f))
@@ -270,7 +272,7 @@ def perChannel : List Nat :=
   (pr1371Announcement + 2 * pr1371Update) :: modes.map (fun m => caLen m + 2 * cuLen m)
 def perChannelTable : List (List Nat) := perChannel.map (fun b => [b, roundDiv b 20])
 #guard perChannelTable =
-  [[459, 23], [2211, 111], [4843, 242], [35221, 1761], [5375, 269], [35753, 1788]]
+  [[459, 23], [2213, 111], [4845, 242], [35223, 1761], [5377, 269], [35755, 1788]]
 
 /-- `ceil(log2 n)`, the depth of a batch of `n` updates. -/
 def batchDepth (n : Nat) : Nat := if n ≤ 1 then 0 else Nat.log2 (n - 1) + 1

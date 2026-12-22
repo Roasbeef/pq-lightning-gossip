@@ -354,8 +354,9 @@ end AnnouncementSignatures2
 /-! ## `channel_announcement_2` -/
 
 /-- `channel_announcement_2`, type 267. The funding proof is the two
-SHRINCS funding keys, the path from the PQC leaf they make to the root,
-and one SHRINCS funding signature per node. -/
+SHRINCS funding keys, `ecc_leaf_hash` (the hash of `funding_ecc`, type 20),
+`agg_key_hash` (the hash of the aggregate P-521 funding key, type 22), and
+one SHRINCS funding signature per node. -/
 structure ChannelAnnouncement2 where
   chainHash : Option (Vec 32)
   features : Option Bytes
@@ -366,7 +367,8 @@ structure ChannelAnnouncement2 where
   fundingKey1 : Vec 48
   fundingKey2 : Vec 48
   outpoint : Vec 32 × U 2
-  pqcLeafPath : Vec 32 × Vec 32
+  eccLeafHash : Vec 32
+  aggKeyHash : Vec 32
   nodeSignature1 : SigField
   nodeSignature2 : SigField
   shrincsFunding1 : Bytes
@@ -379,7 +381,8 @@ def toRecs (m : ChannelAnnouncement2) : List Rec :=
   put? 4 (fixed 8) (some m.scid) ++ put? 6 (Codec.tu 8) (some m.capacitySatoshis) ++
   put? 8 identityRecord (some m.identity1) ++ put? 10 identityRecord (some m.identity2) ++
   put? 12 (fixed 48) (some m.fundingKey1) ++ put? 14 (fixed 48) (some m.fundingKey2) ++
-  put? 18 outpointCodec (some m.outpoint) ++ put? 20 pqcLeafPathCodec (some m.pqcLeafPath) ++
+  put? 18 outpointCodec (some m.outpoint) ++ put? 20 (fixed 32) (some m.eccLeafHash) ++
+  put? 22 (fixed 32) (some m.aggKeyHash) ++
   put? 240 sigField (some m.nodeSignature1) ++ put? 242 sigField (some m.nodeSignature2) ++
   put? 246 shrincsFundingCodec (some m.shrincsFunding1) ++
   put? 248 shrincsFundingCodec (some m.shrincsFunding2)
@@ -394,25 +397,26 @@ def ofRecs (rs : List Rec) : Option ChannelAnnouncement2 := do
   let r12 ← field? 12 (fixed 48) r10.2
   let r14 ← field? 14 (fixed 48) r12.2
   let r18 ← field? 18 outpointCodec r14.2
-  let r20 ← field? 20 pqcLeafPathCodec r18.2
-  let r240 ← field? 240 sigField r20.2
+  let r20 ← field? 20 (fixed 32) r18.2
+  let r22 ← field? 22 (fixed 32) r20.2
+  let r240 ← field? 240 sigField r22.2
   let r242 ← field? 242 sigField r240.2
   let r246 ← field? 246 shrincsFundingCodec r242.2
   let r248 ← field? 248 shrincsFundingCodec r246.2
   if r248.2 = [] then
-    match r4.1, r6.1, r8.1, r10.1, r12.1, r14.1, r18.1, r20.1, r240.1, r242.1,
-        r246.1, r248.1 with
-    | some a, some b, some c, some d, some e, some f, some g, some i, some j, some k,
-        some l, some n =>
-      some ⟨r0.1, r2.1, a, b, c, d, e, f, g, i, j, k, l, n⟩
-    | _, _, _, _, _, _, _, _, _, _, _, _ => none
+    match r4.1, r6.1, r8.1, r10.1, r12.1, r14.1, r18.1, r20.1, r22.1, r240.1,
+        r242.1, r246.1, r248.1 with
+    | some a, some b, some c, some d, some e, some f, some g, some i, some o, some j,
+        some k, some l, some n =>
+      some ⟨r0.1, r2.1, a, b, c, d, e, f, g, i, o, j, k, l, n⟩
+    | _, _, _, _, _, _, _, _, _, _, _, _, _ => none
   else none
 
 def codec : MsgCodec ChannelAnnouncement2 where
   msgType := 267
   msgType_lt := by decide
   types := [0] ++ [2] ++ [4] ++ [6] ++ [8] ++ [10] ++ [12] ++ [14] ++ [18] ++ [20] ++
-    [240] ++ [242] ++ [246] ++ [248]
+    [22] ++ [240] ++ [242] ++ [246] ++ [248]
   types_sorted := by decide
   types_lt := by simp [bigsizeBound]
   toRecs := toRecs
@@ -429,16 +433,17 @@ def codec : MsgCodec ChannelAnnouncement2 where
   toRecs_ofRecs rs m h := by
     simp only [ofRecs, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
     obtain ⟨r0, h0, r2, h2, r4, h4, r6, h6, r8, h8, r10, h10, r12, h12, r14, h14,
-      r18, h18, r20, h20, r240, h240, r242, h242, r246, h246, r248, h248, h⟩ := h
+      r18, h18, r20, h20, r22, h22, r240, h240, r242, h242, r246, h246, r248, h248, h⟩ := h
     split at h
     · rename_i hnil
       split at h
-      · rename_i a b c d e f g i j k l n ha hb hc hd he hf hg hi hj hk hl hn
+      · rename_i a b c d e f g i o j k l n ha hb hc hd he hf hg hi ho hj hk hl hn
         cases h
         rw [field?_some h0, field?_some h2, field?_some h4, field?_some h6, field?_some h8,
           field?_some h10, field?_some h12, field?_some h14, field?_some h18,
-          field?_some h20, field?_some h240, field?_some h242, field?_some h246,
-          field?_some h248, hnil, ha, hb, hc, hd, he, hf, hg, hi, hj, hk, hl, hn]
+          field?_some h20, field?_some h22, field?_some h240, field?_some h242,
+          field?_some h246, field?_some h248, hnil, ha, hb, hc, hd, he, hf, hg, hi, ho, hj,
+          hk, hl, hn]
         simp [toRecs, List.append_assoc]
       · cases h
     · cases h

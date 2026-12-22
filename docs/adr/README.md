@@ -25,5 +25,9 @@ what follows from it, and what was considered and not done.
 - [004](004-pqc-leaf-proof.md): the announcement reveals only the PQC leaf:
   the two SHRINCS funding keys and the hashes of the other two leaves. Only
   the SHRINCS funding keys sign, from a leaf reserved for announcements, so
-  no P-521 funding key is published. Amends 003. Accepted 2026-12-18; its
-  tree assumption is out of date (see its addendum).
+  no P-521 funding key is published. Amends 003. Accepted 2026-12-18; what
+  it reveals is amended by 005.
+- [005](005-hybrid-leaf-proof.md): the announcement reveals the hybrid leaf
+  of the two-leaf funding tree: the two SHRINCS funding keys, `SHA256(P_agg)`
+  and the hash of the ECC leaf. The announcing keys must approve a spend
+  through that leaf but cannot spend alone. Amends 004. Accepted 2026-12-21.

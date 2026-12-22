@@ -41,14 +41,14 @@ theorem channelAnnouncement2_length (m : ChannelAnnouncement2) :
       recLen 4 8 + recLen 6 ((Codec.tu 8).enc m.capacitySatoshis).length +
       recLen 8 (identityRecord.enc m.identity1).length +
       recLen 10 (identityRecord.enc m.identity2).length +
-      recLen 12 48 + recLen 14 48 + recLen 18 34 + recLen 20 64 +
+      recLen 12 48 + recLen 14 48 + recLen 18 34 + recLen 20 32 + recLen 22 32 +
       recLen 240 (1 + m.nodeSignature1.sigLen) + recLen 242 (1 + m.nodeSignature2.sigLen) +
       recLen 246 (1 + m.shrincsFunding1.length) +
       recLen 248 (1 + m.shrincsFunding2.length) := by
   rw [MsgCodec.encode_length]
   simp only [ChannelAnnouncement2.codec, ChannelAnnouncement2.toRecs, List.map_append,
     List.sum_append, put?_len, optLen, fixed_enc_length, outpoint_enc_length,
-    pqcLeafPathCodec_enc_length, sigField_enc_length, shrincsFunding_enc_length]
+    sigField_enc_length, shrincsFunding_enc_length]
   omega
 
 /-! ## `announcement_signatures_2` -/
