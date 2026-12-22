@@ -5,8 +5,7 @@ The field types of the draft spec and their codecs.
 
 Each type here is one TLV value of docs/spec/pq-gossip.md or of PR 1371:
 the signature field and the SHRINCS funding signature, the identity
-record, the PQC leaf path, the KEM key list, the address lists and the
-batch proof.
+record, the KEM key list, the address lists and the batch proof.
 Where the spec states a check a receiver applies to the bytes of a field
 (a length, an order, a bound), the decoder applies it, so the codec laws
 cover it. Checks that need a hash, a curve or a suite table are not here;
@@ -157,12 +156,6 @@ def IdentityRecord.ofKeys (p : Vec 67) (s : Vec 48) : IdentityRecord :=
 
 /-! ## Fixed layouts -/
 
-/-- `pqc_leaf_path`: the sibling hashes on the path from the PQC leaf to
-the funding output's root, nearest first: `combined_leaf_hash`, then
-`ecc_leaf_hash`. Exactly 64 bytes. -/
-def pqcLeafPathCodec : Codec (Vec 32 × Vec 32) :=
-  ((PCodec.fixed 32).seq (PCodec.fixed 32)).whole
-
 /-- An outpoint: a txid and a `u16` index. -/
 def outpointCodec : Codec (Vec 32 × U 2) :=
   ((PCodec.fixed 32).seq (PCodec.uint 2)).whole
@@ -243,10 +236,6 @@ namespace Gossip
 
 @[simp] theorem uint_enc_length (w : Nat) (u : U w) : ((uint w).enc u).length = w := by
   simp [uint, PCodec.whole, PCodec.uint, PCodec.iso, PCodec.fixed]
-
-@[simp] theorem pqcLeafPathCodec_enc_length (p : Vec 32 × Vec 32) :
-    (pqcLeafPathCodec.enc p).length = 64 := by
-  simp [pqcLeafPathCodec, PCodec.whole, PCodec.seq, PCodec.fixed, p.1.property, p.2.property]
 
 @[simp] theorem outpoint_enc_length (o : Vec 32 × U 2) : (outpointCodec.enc o).length = 34 := by
   simp [outpointCodec, PCodec.whole, PCodec.seq, PCodec.fixed, PCodec.uint, PCodec.iso,
