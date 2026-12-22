@@ -132,13 +132,19 @@ a receiver rejects an entry that claims both uses. Blocks: only which
 [KEM keys](concepts/kem-keys.md).
 Tracked in [#11](https://github.com/Roasbeef/pq-lightning-gossip/issues/11).
 
-**Q13. Nodes never announced and reached by URI.** There is no announcement to
-read the identity record and KEM keys from, and nothing binds a node id to a
-transport static key. A legacy `node_announcement` carrying the keys in a TLV
-is signed by the legacy node key, and how that signature ties to an identity
-record's node id is not specified. Blocks: connecting by URI to unannounced
-nodes, and the legacy bootstrap. Owned with pq-bolt-noise. Discussed in the
-spec's open questions and the handoff.
+**Q13. Nodes never announced and reached by URI.** Connecting is settled in
+pq-bolt-noise (its ADR-005, 2026-12-21): a URI carries the node's
+_transport id_, a 32-byte hash of its transport static key, not the node id,
+and the handshake sends the key and checks it against that hash. What stays
+open here is the other half: for a node with no announcement, nothing binds
+its node id to that transport key, since the handshake carries no identity
+record or signature. A node could send its record and a signature after the
+handshake, once both sides are authenticated. A legacy `node_announcement`
+carrying the keys in a TLV is signed by the legacy node key, and how that
+signature ties to an identity record's node id is not specified either.
+Blocks: learning the node id of an unannounced peer, and the legacy
+bootstrap. Owned with pq-bolt-noise. Discussed in the spec's open questions
+and the handoff.
 Tracked in [#4](https://github.com/Roasbeef/pq-lightning-gossip/issues/4).
 
 **Q14. Identity record rotation.** Whether the record should allow rotation,

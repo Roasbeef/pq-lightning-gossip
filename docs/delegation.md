@@ -168,10 +168,12 @@ needs both protocols to accept a key that changes every epoch.
 
 **The certificate can travel without gossip.** A node reached by URI, which
 was never announced (Q13), can send its identity record and current
-certificate during the transport handshake. A peer that knows the node id
-checks the record's hash and the certificate's signature, and learns a KEM
-key bound to that id, with no announcement. How the handshake carries it is
-for pq-bolt-noise.
+certificate over the transport, once the handshake is done. A peer that
+knows the node id checks the record's hash and the certificate's signature,
+and learns a KEM key bound to that id, with no announcement. The handshake
+itself does not carry them: since pq-bolt-noise's ADR-005, a URI names the
+transport key by its hash, and the handshake checks only that hash. Which
+message carries the record is not specified.
 
 ### How the phases change
 
